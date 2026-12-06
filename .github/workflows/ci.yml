@@ -115,8 +115,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      BYOND_URL: https://github.com/Civ13/Civ13/releases/download/byond-toolchain-cache-516.1688-linux-16278f318cde/516.1688_byond_linux.zip
-      BYOND_SHA256: 16278f318cdeb4b77c57868dd7135032fde717ea6226269d22b2a1a50968e7f9
+      BYOND_URL: https://github.com/Civ13/Civ13/releases/download/byond-toolchain-cache-516.1689-linux-9f81b251d075/516.1689_byond_linux.zip
+      BYOND_SHA256: 9f81b251d075ca904f6e83c1ab47f012c3379667dd2e57368a4a52c6ec807e50
     steps:
       - uses: actions/checkout@v5
       - uses: actions/checkout@v5
