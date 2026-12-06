@@ -68,6 +68,27 @@ On Civ13 master locally, a 64x64 crop of Gaia z2 and of 1943 Berlin rendered in 
 comparison with a Dream Seeker screenshot, and the cross-tile order of equal-layer
 sprites, which is assumed to be south over north.
 
+## Preview joins (issue #41, 2026-12-06)
+
+`src/joins.js` adds read-only neighbour joins to the static preview. `fixtures/joins/project`
+is an original fixture project (icons from `scripts/make-join-fixtures.js`, type tree
+recorded with DreamMaker 516.1689) with the vars and procs the `civ13` rules read.
+`test/joins.test.js` checks a straight shore, a pond's convex corners, an inlet's concave
+corners, map edges, tier bleeding, inner corners, carpet smoothing, a ditch bend with an end
+and an open gap, an outfall, a clog, an aqueduct T-junction, kept overrides, crop borders,
+and editor refresh after erase, undo and paint.
+
+Against Civ13 master 9a3a2063: a 20x14 probe map of beach sand and shallow water (straight
+shore, 4x4 pond, 2-wide inlet), a ditch L with a gap, a ditch beside the sea and an
+aqueduct T was booted with `ingame --profile civ13` and its appearance dump compared with
+`derive()`. All 291 turfs, ditches and aqueducts matched in `icon_state` and in overlay
+icon, state, direction and order; the only difference was the map metadata object, which
+the rules do not cover. Pixels differ where the water edge state is animated (12 frames):
+the static preview draws frame 1. The 64x64 Gaia z2 and Berlin CI crops render with joins
+and no missing icons or states. Not done: a GUI session of the VS Code editor (its view is
+re-rendered from the edited text after every change, which `test/joins.test.js` exercises
+through the same session code).
+
 ## Safe map edits (phase 6, 2026-11-07)
 
 `scripts/edit-corpus.js` makes three sample edits on every Civ13 map, in memory and in a

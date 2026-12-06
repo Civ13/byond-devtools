@@ -6,6 +6,7 @@ import { parseTypeTree, resolveVar, collectDefines, lintMap } from './typetree.j
 import { overrideAssignments } from './world.js';
 import { decodeDmi } from './dmi.js';
 import { loadRenderer, renderMap } from './render-project.js';
+import { JOIN_PROFILE_NAMES } from './joins.js';
 import { editMapFile, resizeMapFile } from './edit-project.js';
 import { loadDiff, renderDiff } from './diff-project.js';
 import { diffRegion } from './diff.js';
@@ -26,8 +27,9 @@ const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon
   lint: --map FILE --dme FILE (--byond BIN | --tree FILE)   unknown types and undefined vars; exit 3 on problems
   icon: --dmi FILE   DMI size, states, dirs, frames and delays (no --map needed)
   render: --map FILE --dme FILE (--byond BIN | --tree FILE) --out FILE.png [--z N] [--x1 N --y1 N --x2 N --y2 N]
-          [--grid N] [--areas] [--show-invisible] [--icon-size N] [--force]
+          [--grid N] [--areas] [--show-invisible] [--icon-size N] [--joins auto|civ13|none] [--force]
           static preview from authored source + type defaults (not a client screenshot); at most 128x128 tiles
+          --joins: read-only neighbour joins (floor edges, channel junctions); auto picks them from the type tree
   ingame: --dme FILE --byond BIN --out FILE.png --x1 N --y1 N --x2 N --y2 N --z N [--profile default|civ13]
           [--map FILE] [--time-of-day NAME] [--data PATH[,PATH...]] [--save-dump FILE.json] [--force]   or: --dump FILE.json[,FILE2.json...] --out FILE.png [--interval-ms N]
           (a dump's icons are inline base64 or project-relative source paths read from --root, so a
@@ -63,7 +65,7 @@ const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon
           Stops after --minutes (default 30) or Ctrl+C; reports runtime errors with source lines and the proc profile
 Apart from ingame and playtest, nothing runs DM code or touches a server. Only render/diff/prefab/generators --out, edit --apply, resize --apply and edit --inverse-out write files.`;
 function options(args) {
-  const opts = Object.create(null), allowed = new Set(['root','map','dme','x','y','z','type','subtypes','limit','offset','byond','tree','dmi','out','x1','y1','x2','y2','grid','areas','show-invisible','icon-size','force','patch','apply','inverse-out','profile','time-of-day','save-dump','dump','before','git-ref','pad','layers','prefab','mode','roots','contract','port','minutes','profile-procs','follow','after','threshold','interval-ms','max-x','max-y','max-z','offset-x','offset-y','fill','base','data']);
+  const opts = Object.create(null), allowed = new Set(['root','map','dme','x','y','z','type','subtypes','limit','offset','byond','tree','dmi','out','x1','y1','x2','y2','grid','areas','show-invisible','icon-size','force','patch','apply','inverse-out','profile','time-of-day','save-dump','dump','before','git-ref','pad','layers','prefab','mode','roots','contract','port','minutes','profile-procs','follow','after','threshold','interval-ms','max-x','max-y','max-z','offset-x','offset-y','fill','base','data','joins']);
   for (let i=0;i<args.length;i++) {
     const flag=args[i]; if (!flag.startsWith('--') || !allowed.has(flag.slice(2))) throw new Error(`Unknown option ${flag}`);
     const key=flag.slice(2); if (key in opts) throw new Error(`Duplicate option --${key}`);
@@ -118,11 +120,12 @@ try {
     const region={z:integer(opts.z,'z',1),grid:integer(opts.grid,'grid',0),areas:!!opts.areas,showInvisible:!!opts['show-invisible']};
     for(const k of ['x1','y1','x2','y2']) if(opts[k]!==undefined) region[k]=integer(opts[k],k);
     if(opts['icon-size']!==undefined) { region.iconSize=integer(opts['icon-size'],'icon-size'); if(region.iconSize<1||region.iconSize>256) throw new Error('Invalid --icon-size'); }
-    const renderer=await loadRenderer({root:opts.root,dme:opts.dme,binDir:opts.byond,treeFile:opts.tree});
+    const joins=opts.joins??'auto'; if(!JOIN_PROFILE_NAMES.includes(joins)) throw new Error(`--joins must be one of ${JOIN_PROFILE_NAMES.join(', ')}`);
+    const renderer=await loadRenderer({root:opts.root,dme:opts.dme,binDir:opts.byond,treeFile:opts.tree,joins});
     const {png,result:r,provenance}=await renderMap(renderer,{root:opts.root,map:opts.map,...region});
     await writeFile(opts.out,png,{flag:opts.force?'w':'wx'});
     result=({schemaVersion:1,provenance:{...provenance,compilerErrors:renderer.project.compiler?.errorCount??null},data:{out:opts.out,width:r.width,height:r.height,drawn:r.drawn,holes:r.holes,diagnostics:r.diagnostics,
-      notModelled:['New()/Initialize() changes','runtime overlays and smoothing','lighting','animation past frame 1','filters and transforms','colour matrices','see_invisible']}});
+      notModelled:['New()/Initialize() changes','runtime overlays and smoothing beyond the preview joins in provenance.joins','lighting','animation past frame 1','filters and transforms','colour matrices','see_invisible']}});
   }
   else if(command==='ingame') {
     if(!opts.out || !/\.png$/i.test(opts.out)) throw new Error('--out must name a .png file');

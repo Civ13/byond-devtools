@@ -71,7 +71,7 @@ exit status 1. Only `edit --apply` writes a map (see below).
 Passing the parser is not full-game compilation or playability validation. Overrides
 remain raw DM expressions, never evaluated. No inheritance, active conditional
 includes, lighting, smoothing, runtime overlays, pathfinding, runtime state or
-persistent saves are resolved by the parser; the static preview shows authored source plus type defaults, and the `ingame` render (below) is the view after runtime changes and lighting. The `--dme` option binds the file hash but does not
+persistent saves are resolved by the parser; the static preview shows authored source plus type defaults (with read-only preview joins, below), and the `ingame` render (below) is the view after runtime changes and lighting. The `--dme` option binds the file hash but does not
 resolve its type environment. Unknown paths are retained, not silently removed.
 
 Sparse/offset blocks are placed the way BYOND 516 places them (header y counts down
@@ -159,8 +159,20 @@ node src/cli.js render --root /path/to/Civ13 --dme civ13.dme --byond BIN \
   `icon_state`, `dir`, `pixel_x/y/w/z`, hex `color` and `alpha` (frame 1).
 - Map overrides apply when they are plain values; type defaults use the same resolver as
   `types`. Fixture defaults are checked against DreamDaemon instance values.
-- Not modelled: `New()`/`Initialize()` changes, runtime overlays and smoothing, lighting,
-  animation past frame 1, filters, transforms, colour matrices, `see_invisible`.
+- Preview joins (`--joins auto|civ13|none`, default `auto`): read-only stand-ins for icon
+  updates a game makes from neighbouring tiles, written as data in `src/joins.js` and picked
+  from the type tree. The `civ13` set reproduces natural floor edges (tier bleeding, the
+  water/sand rule, inner corners), self-smoothing floors such as carpet, drain ditch
+  junctions with their outfall and clog overlays, and aqueduct junctions. They read the
+  tiles around the region too, so joins are right at crop edges. Nothing derived is written
+  to the map; an authored `icon` or `icon_state` on a junction piece is kept
+  (`join-kept-override`). `preview-join` counts the atoms changed, `join-unresolved` a var
+  the rules could not read, and `join-unmodelled` a runtime effect they do not reproduce
+  (a ditch's join to a well's runoff). Subtypes that override the game's update proc are
+  left alone. Rules are checked against a booted Civ13 world in `docs/verification.md`.
+- Not modelled: `New()`/`Initialize()` changes, runtime overlays and smoothing beyond the
+  preview joins, lighting, animation past frame 1, filters, transforms, colour matrices,
+  `see_invisible`.
 - Everything not drawn exactly is counted in the JSON report: `unknown-type` and
   `missing-icon` draw a magenta/black placeholder, `missing-state` draws nothing (as in
   game), `invisible-skipped` (`--show-invisible` draws them), and `approximate-var` when a

@@ -66,6 +66,9 @@ world size, which can exceed the highest placed row.
    instances, and CI renders of Civ13 crops that fail on any missing icon or state. Not
    compared with a Dream Seeker screenshot; the cross-tile order of equal-layer sprites
    (south over north) is an assumption.
+   Preview joins (`src/joins.js`, pure, data rules per project): a recorded fixture project
+   (`fixtures/joins`) with hand-checked edges and junctions, and a Civ13 probe map whose
+   derived states and overlays matched a booted world overlay for overlay.
 8. In-game render (`src/ingame.js`, `src/ingame-render.js`): truth layer
    `native-initialized-world`, a recorded fixture dump with hand-checked composition, an
    exact re-record in CI, and a compile check of the Civ13 probe.

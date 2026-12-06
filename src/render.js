@@ -4,6 +4,7 @@
  *
  * Truth layer: authored source + compiled type defaults. It is NOT a client screenshot.
  * Not modelled: New()/Initialize() changes, smoothing/overlays added at runtime, lighting,
+ * (except the neighbour joins a `derive` hook from src/joins.js reproduces, read-only),
  * filters, transforms, planes' render relays, see_invisible. Animated states show frame 1, or the
  * frame due at `timeDs` deciseconds when that is given (all animations started together).
  * Every atom that cannot be drawn exactly is counted in `diagnostics`, never silently skipped.
@@ -60,7 +61,7 @@ function parseColor(value) {
  * Limits: at most `maxTiles` tiles and `maxPixels` output pixels.
  */
 export function renderRegion(map, { x1, y1, x2, y2, z, iconSize = 32, appearance, icon, areas = false, showInvisible = false, grid = 0,
-  filter = null, timeDs = null, maxTiles = 128 * 128, maxPixels = 16 * 1024 * 1024 }) {
+  filter = null, timeDs = null, derive = null, maxTiles = 128 * 128, maxPixels = 16 * 1024 * 1024 }) {
   const keep = atomFilter(filter);
   for (const v of [x1, y1, x2, y2, z]) if (!Number.isSafeInteger(v) || v < 1) throw new TypeError('Region coordinates must be positive integers');
   if (x2 < x1 || y2 < y1) throw new RangeError('Empty region');
@@ -78,20 +79,28 @@ export function renderRegion(map, { x1, y1, x2, y2, z, iconSize = 32, appearance
     // Native contents order: turfs (underlays first), then objs, then mobs; areas below all.
     const atoms = cell.atoms.map((a, i) => ({ a, i, kind: kindOf(a.path) }));
     const order = [...atoms.filter(t => t.kind === 'area'), ...atoms.filter(t => t.kind === 'turf'), ...atoms.filter(t => t.kind === 'obj'), ...atoms.filter(t => t.kind === 'mob')];
-    order.forEach(({ a, kind }, stack) => {
+    order.forEach(({ a, i, kind }, stack) => {
       if (kind === 'area' && !areas) return;
       const shown = keep(a.path, kind);
       if (shown === 'hide') { bump('filtered-out', a.path); return; }
-      const ap = appearance(a);
+      let ap = appearance(a);
       if (ap.unknownType) { bump('unknown-type', a.path); sprites.push({ x, y, plane: 0, layer: KIND_LAYER[kind], stack, placeholder: true }); return; }
       if (!showInvisible && typeof ap.invisibility === 'number' && ap.invisibility > 0) { bump('invisible-skipped', a.path); return; }
       for (const v of ap.unresolved) bump('approximate-var', `${a.path}.${v}`);
       if (ap.icon == null) return; // no icon: nothing to draw, as in game
-      sprites.push({ x, y, plane: typeof ap.plane === 'number' ? ap.plane : 0, layer: typeof ap.layer === 'number' ? ap.layer : KIND_LAYER[kind], stack, ap, path: a.path, dim: shown === 'dim' });
+      // Preview joins: a derived icon_state and overlays from the neighbours (never written back).
+      const joined = derive ? derive({ map, x, y, z, atom: a, index: i, cell: cell.atoms, kind, ap }) : null;
+      for (const n of joined?.notes ?? []) bump(n.code, n.detail);
+      if (joined?.icon_state !== undefined) ap = { ...ap, icon_state: joined.icon_state };
+      const plane = typeof ap.plane === 'number' ? ap.plane : 0, layer = typeof ap.layer === 'number' ? ap.layer : KIND_LAYER[kind];
+      sprites.push({ x, y, plane, layer, stack, sub: 0, ap, path: a.path, dim: shown === 'dim' });
+      // Overlays draw with their atom, in list order, and take its offsets, colour and alpha.
+      (joined?.overlays ?? []).forEach((o, k) => sprites.push({ x, y, plane, layer, stack, sub: k + 1, path: a.path, dim: shown === 'dim',
+        ap: { ...ap, icon: o.icon, icon_state: o.icon_state, dir: o.dir } }));
     });
   }
   // Draw order: plane, then layer, then position in the tile's stack, then south rows over north.
-  sprites.sort((p, q) => p.plane - q.plane || p.layer - q.layer || q.y - p.y || p.stack - q.stack || p.x - q.x);
+  sprites.sort((p, q) => p.plane - q.plane || p.layer - q.layer || q.y - p.y || p.stack - q.stack || (p.sub ?? 0) - (q.sub ?? 0) || p.x - q.x);
   for (const s of sprites) {
     const baseX = (s.x - x1) * iconSize, baseY = (y2 - s.y) * iconSize; // top-left of the tile in the image
     if (s.placeholder) { drawPlaceholder(rgba, width, height, baseX, baseY, iconSize); continue; }
