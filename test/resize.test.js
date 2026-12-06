@@ -41,7 +41,7 @@ test('holes between blocks are filled, CRLF is kept, and bad specs change nothin
   assert.throws(() => planResize(DMM, { maxX: 3 }), /fill must be a list/);
   assert.throws(() => planResize(DMM, { maxX: 3, fill: ['/turf/space'] }), /one turf and exactly one area/);
   assert.throws(() => planResize(DMM, { maxX: 0 }), EditError);
-  assert.throws(() => planResize(DMM, { maxX: 1001 }), /from 1 to 1000/);
+  assert.throws(() => planResize(DMM, { maxX: 2001 }), /from 1 to 2000/);
 });
 test('resizeMapFile is a dry run by default, checks base, and writes atomically with apply', async t => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'bd-resize-')); t.after(() => rm(root, { recursive: true, force: true }));

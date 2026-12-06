@@ -296,7 +296,7 @@ node src/cli.js resize --root /path/to/Civ13 --map maps/x.dmm --max-x 120 --offs
   `widenedKeys: {from, to}`. This rewrites every dictionary line, so the diff is large.
 - The output is re-parsed and every tile is checked: kept tiles hold their old stacks at the
   moved coordinates, all others hold the fill. `--apply` writes atomically as `edit` does,
-  and `--base` refuses a map that changed since the dry run. Each axis is at most 1000.
+  and `--base` refuses a map that changed since the dry run. Each axis is at most 2000 (and at most 2,000,000 tiles).
 
 ## Map diff
 

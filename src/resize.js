@@ -18,7 +18,7 @@ import { EditError, canonicalAtom, compactStack, formatDefinition, keyToNum, num
 
 export { widenKeys };
 
-const LIMIT = 1000; // per axis; BYOND worlds are rarely past 500
+const LIMIT = 2000; // per axis; Civ13 has maps past 1000 (848x1224); the tile cap below still applies
 
 /** Returns {text, before, after, keptCells, filledCells, croppedCells, fillKey, newKeys, orphanedKeys, verified}. */
 export function planResize(source, spec) {
