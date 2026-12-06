@@ -1,0 +1,6 @@
+// Fixture project for the preview join tests (src/joins.js): the vars and procs the civ13 join
+// profile reads, with original placeholder icons. Never compiled into a game.
+#define TURF_HAS_EDGES 64
+#define TURF_HAS_CORNERS 128
+#define SMOOTH_ONLY_WITH_ITSELF 2048
+#include "code/joins.dm"

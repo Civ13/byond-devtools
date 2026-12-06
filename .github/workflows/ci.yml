@@ -230,7 +230,8 @@ jobs:
           node scripts/record-types-fixture.js --byond "$BYOND_BIN"
           node scripts/native-icons.js record --byond "$BYOND_BIN"
           node scripts/make-render-fixtures.js --byond "$BYOND_BIN" --golden
-          git diff --exit-code -- fixtures/types fixtures/dmi fixtures/render
+          node scripts/make-join-fixtures.js --byond "$BYOND_BIN"
+          git diff --exit-code -- fixtures/types fixtures/dmi fixtures/render fixtures/joins
       - name: Civ13 icons decode exactly as DreamDaemon GetPixel reads them
         run: |
           node scripts/native-icons.js corpus --byond "$BYOND_BIN" --root civ13/icons > native-icons.json

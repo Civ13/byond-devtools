@@ -1,0 +1,256 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<dm>
+
+	<object file="code/joins.dm:1">world
+		<var file="code/joins.dm:2">icon_size
+			<val file="code/joins.dm:2">8</val>
+		</var>
+	</object>
+	<area file="code/joins.dm:3">area
+		<area file="code/joins.dm:3">zone</area>
+	</area>
+	<object file="code/joins.dm:5">decl
+		<object file="code/joins.dm:5">flooring
+			<var file="code/joins.dm:6">name
+				<val file="code/joins.dm:6">"floor"</val>
+			</var>
+			<var file="code/joins.dm:7">icon</var>
+			<var file="code/joins.dm:8">icon_base</var>
+			<var file="code/joins.dm:9">flags</var>
+			<var file="code/joins.dm:10">tier
+				<val file="code/joins.dm:10">0</val>
+			</var>
+			<object file="code/joins.dm:11">grass
+				<var file="code/joins.dm:12">name
+					<val file="code/joins.dm:12">"grass"</val>
+				</var>
+				<var file="code/joins.dm:13">icon
+					<val file="code/joins.dm:13">'icons/floors.dmi'</val>
+				</var>
+				<var file="code/joins.dm:14">icon_base
+					<val file="code/joins.dm:14">"grass"</val>
+				</var>
+				<var file="code/joins.dm:15">flags
+					<val file="code/joins.dm:15">64</val>
+				</var>
+				<var file="code/joins.dm:16">tier
+					<val file="code/joins.dm:16">5</val>
+				</var>
+			</object>
+			<object file="code/joins.dm:17">moss
+				<var file="code/joins.dm:18">name
+					<val file="code/joins.dm:18">"moss"</val>
+				</var>
+				<var file="code/joins.dm:19">icon
+					<val file="code/joins.dm:19">'icons/floors.dmi'</val>
+				</var>
+				<var file="code/joins.dm:20">icon_base
+					<val file="code/joins.dm:20">"moss"</val>
+				</var>
+				<var file="code/joins.dm:21">flags
+					<val file="code/joins.dm:21">64128</val>
+				</var>
+				<var file="code/joins.dm:22">tier
+					<val file="code/joins.dm:22">6</val>
+				</var>
+			</object>
+			<object file="code/joins.dm:23">carpet
+				<var file="code/joins.dm:24">name
+					<val file="code/joins.dm:24">"carpet"</val>
+				</var>
+				<var file="code/joins.dm:25">icon
+					<val file="code/joins.dm:25">'icons/floors.dmi'</val>
+				</var>
+				<var file="code/joins.dm:26">icon_base
+					<val file="code/joins.dm:26">"carpet"</val>
+				</var>
+				<var file="code/joins.dm:27">flags
+					<val file="code/joins.dm:27">641282048</val>
+				</var>
+			</object>
+			<object file="code/joins.dm:28">sand
+				<var file="code/joins.dm:29">name
+					<val file="code/joins.dm:29">"sand"</val>
+				</var>
+				<var file="code/joins.dm:30">icon
+					<val file="code/joins.dm:30">'icons/beach.dmi'</val>
+				</var>
+				<var file="code/joins.dm:31">icon_base
+					<val file="code/joins.dm:31">"sand"</val>
+				</var>
+				<var file="code/joins.dm:32">flags
+					<val file="code/joins.dm:32">64</val>
+				</var>
+				<var file="code/joins.dm:33">tier
+					<val file="code/joins.dm:33">3</val>
+				</var>
+			</object>
+			<object file="code/joins.dm:34">water
+				<var file="code/joins.dm:35">name
+					<val file="code/joins.dm:35">"shallow water"</val>
+				</var>
+				<var file="code/joins.dm:36">icon
+					<val file="code/joins.dm:36">'icons/beach.dmi'</val>
+				</var>
+				<var file="code/joins.dm:37">icon_base
+					<val file="code/joins.dm:37">"seashallow"</val>
+				</var>
+				<var file="code/joins.dm:38">flags
+					<val file="code/joins.dm:38">64</val>
+				</var>
+				<var file="code/joins.dm:39">tier
+					<val file="code/joins.dm:39">2</val>
+				</var>
+			</object>
+		</object>
+	</object>
+	<turf file="code/joins.dm:41">turf
+		<turf file="code/joins.dm:41">wall
+			<var file="code/joins.dm:42">icon
+				<val file="code/joins.dm:42">'icons/floors.dmi'</val>
+			</var>
+			<var file="code/joins.dm:43">icon_state
+				<val file="code/joins.dm:43">"wall"</val>
+			</var>
+		</turf>
+		<turf file="code/joins.dm:44">floor
+			<var file="code/joins.dm:45">icon
+				<val file="code/joins.dm:45">'icons/floors.dmi'</val>
+			</var>
+			<var file="code/joins.dm:46">icon_state
+				<val file="code/joins.dm:46">"plating"</val>
+			</var>
+			<var file="code/joins.dm:47">initial_flooring</var>
+			<var file="code/joins.dm:48">set_update_icon</var>
+			<turf file="code/joins.dm:49">grass
+				<var file="code/joins.dm:50">icon_state
+					<val file="code/joins.dm:50">"grass"</val>
+				</var>
+				<var file="code/joins.dm:51">initial_flooring
+					<val file="code/joins.dm:51">/decl/flooring/grass</val>
+				</var>
+			</turf>
+			<turf file="code/joins.dm:52">moss
+				<var file="code/joins.dm:53">icon_state
+					<val file="code/joins.dm:53">"moss"</val>
+				</var>
+				<var file="code/joins.dm:54">initial_flooring
+					<val file="code/joins.dm:54">/decl/flooring/moss</val>
+				</var>
+			</turf>
+			<turf file="code/joins.dm:55">carpet
+				<var file="code/joins.dm:56">icon_state
+					<val file="code/joins.dm:56">"carpet"</val>
+				</var>
+				<var file="code/joins.dm:57">initial_flooring
+					<val file="code/joins.dm:57">/decl/flooring/carpet</val>
+				</var>
+			</turf>
+			<turf file="code/joins.dm:58">beach
+				<var file="code/joins.dm:59">icon
+					<val file="code/joins.dm:59">'icons/beach.dmi'</val>
+				</var>
+				<turf file="code/joins.dm:60">sand
+					<var file="code/joins.dm:61">icon_state
+						<val file="code/joins.dm:61">"sand"</val>
+					</var>
+					<var file="code/joins.dm:62">initial_flooring
+						<val file="code/joins.dm:62">/decl/flooring/sand</val>
+					</var>
+				</turf>
+				<turf file="code/joins.dm:63">water
+					<var file="code/joins.dm:64">icon_state
+						<val file="code/joins.dm:64">"seashallow"</val>
+					</var>
+					<var file="code/joins.dm:65">initial_flooring
+						<val file="code/joins.dm:65">/decl/flooring/water</val>
+					</var>
+				</turf>
+			</turf>
+		</turf>
+	</turf>
+	<obj file="code/joins.dm:67">obj
+		<obj file="code/joins.dm:67">structure
+			<obj file="code/joins.dm:67">sewer_piece
+				<var file="code/joins.dm:68">icon
+					<val file="code/joins.dm:68">'icons/sewers.dmi'</val>
+				</var>
+				<var file="code/joins.dm:69">layer
+					<val file="code/joins.dm:69">2.03</val>
+				</var>
+				<proc file="code/joins.dm:70">sewer_update_icon</proc>
+				<obj file="code/joins.dm:72">cesspit
+					<var file="code/joins.dm:73">icon_state
+						<val file="code/joins.dm:73">"cesspit"</val>
+					</var>
+				</obj>
+				<obj file="code/joins.dm:74">drain
+					<var file="code/joins.dm:75">icon_state
+						<val file="code/joins.dm:75">"drain0"</val>
+					</var>
+					<var file="code/joins.dm:76">junction_prefix
+						<val file="code/joins.dm:76">"drain"</val>
+					</var>
+					<var file="code/joins.dm:77">clogged
+						<val file="code/joins.dm:77">0</val>
+					</var>
+					<proc file="code/joins.dm:78">sewer_update_icon</proc>
+					<obj file="code/joins.dm:80">ditch
+						<var file="code/joins.dm:81">icon_state
+							<val file="code/joins.dm:81">"ditch0"</val>
+						</var>
+						<var file="code/joins.dm:82">junction_prefix
+							<val file="code/joins.dm:82">"ditch"</val>
+						</var>
+					</obj>
+					<obj file="code/joins.dm:83">floor
+						<var file="code/joins.dm:84">icon_state
+							<val file="code/joins.dm:84">"floor_drain"</val>
+						</var>
+						<proc file="code/joins.dm:85">sewer_update_icon</proc>
+					</obj>
+				</obj>
+			</obj>
+			<obj file="code/joins.dm:87">sink
+				<obj file="code/joins.dm:87">well
+					<var file="code/joins.dm:88">icon
+						<val file="code/joins.dm:88">'icons/sewers.dmi'</val>
+					</var>
+					<var file="code/joins.dm:89">icon_state
+						<val file="code/joins.dm:89">"well"</val>
+					</var>
+				</obj>
+			</obj>
+			<obj file="code/joins.dm:91">aqueduct
+				<var file="code/joins.dm:92">icon
+					<val file="code/joins.dm:92">'icons/aqueducts.dmi'</val>
+				</var>
+				<var file="code/joins.dm:93">icon_state
+					<val file="code/joins.dm:93">"channel0"</val>
+				</var>
+				<var file="code/joins.dm:94">layer
+					<val file="code/joins.dm:94">2.1</val>
+				</var>
+				<var file="code/joins.dm:95">junction_prefix
+					<val file="code/joins.dm:95">"channel"</val>
+				</var>
+				<var file="code/joins.dm:96">junction_icon
+					<val file="code/joins.dm:96">1</val>
+				</var>
+				<var file="code/joins.dm:97">wet
+					<val file="code/joins.dm:97">0</val>
+				</var>
+				<proc file="code/joins.dm:98">aqueduct_update_icon</proc>
+				<obj file="code/joins.dm:100">qanat
+					<var file="code/joins.dm:101">icon_state
+						<val file="code/joins.dm:101">"qanat"</val>
+					</var>
+					<var file="code/joins.dm:102">junction_icon
+						<val file="code/joins.dm:102">0</val>
+					</var>
+					<proc file="code/joins.dm:103">aqueduct_update_icon</proc>
+				</obj>
+			</obj>
+		</obj>
+	</obj>
+</dm>

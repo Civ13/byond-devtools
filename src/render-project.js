@@ -9,13 +9,18 @@ import { parseDmm } from './dmm.js';
 import { decodeDmi } from './dmi.js';
 import { encodePng } from './png.js';
 import { appearanceResolver, renderRegion } from './render.js';
+import { joinResolver } from './joins.js';
 
-/** Load everything needed to render maps of one project. */
-export async function loadRenderer({ root, dme, binDir, treeFile }) {
+/**
+ * Load everything needed to render maps of one project. `joins` picks the preview join rules
+ * (src/joins.js): auto (from the type tree), a profile name, or none.
+ */
+export async function loadRenderer({ root, dme, binDir, treeFile, joins = 'auto' }) {
   const project = await loadProjectTypes({ root, dme, binDir, treeFile });
   const tree = parseTypeTree(project.xml), defines = collectDefines(project.defineSources);
   await project.preload([...new Set([...project.xml.matchAll(/file="([^":]+):\d+"/g)].map(m => m[1]))]);
   const appearance = appearanceResolver(tree, project.sourceLine, defines, resolveVar);
+  const joiner = joinResolver(tree, project.sourceLine, defines, resolveVar, { profile: joins });
   const size = resolveVar(tree.lookupVar('/world', 'icon_size'), project.sourceLine, defines);
   const iconSize = typeof size.value === 'number' && Number.isInteger(size.value) && size.value > 0 ? size.value : 32;
   const icons = new Map(), base = path.posix.dirname(dme.replaceAll('\\', '/'));
@@ -29,7 +34,7 @@ export async function loadRenderer({ root, dme, binDir, treeFile }) {
     }
     icons.set(file, found);
   }
-  return { project, tree, defines, appearance, iconSize, icons, loadIcon };
+  return { project, tree, defines, appearance, iconSize, icons, loadIcon, joins: { profile: joiner.profile, rules: joiner.rules }, derive: joiner.rules.length ? joiner.derive : null };
 }
 
 /**
@@ -44,14 +49,24 @@ export async function renderMap(renderer, { root, map, mapText, ...region }) {
   if (z > parsed.world.maxZ) throw new RangeError(`Map has ${parsed.world.maxZ} z-levels`);
   const tiles = (Math.max(0, x2 - x1) + 1) * (Math.max(0, y2 - y1) + 1);
   if (tiles > (region.maxTiles ?? 128 * 128)) throw new RangeError(`Region of ${tiles} tiles exceeds the ${region.maxTiles ?? 128 * 128}-tile limit`);
-  // Resolve appearances once to learn which icon files the region needs, then load them.
+  // Resolve appearances (and preview joins, which read the tiles around the region too) once
+  // to learn which icon files the region needs, then load them. joins: false turns joins off.
+  const derive = region.joins === false ? null : renderer.derive;
   const needed = new Set();
-  for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) for (const a of parsed.inspectCell(x, y, z)?.atoms ?? []) {
-    const ap = renderer.appearance(a); if (ap.icon && typeof ap.icon === 'object' && ap.icon.resource) needed.add(ap.icon.resource);
+  for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) {
+    const atoms = parsed.inspectCell(x, y, z)?.atoms ?? [];
+    atoms.forEach((a, index) => {
+      const ap = renderer.appearance(a); if (!(ap.icon && typeof ap.icon === 'object' && ap.icon.resource)) return;
+      needed.add(ap.icon.resource);
+      const kind = a.path.startsWith('/turf') ? 'turf' : a.path.startsWith('/obj') ? 'obj' : null;
+      if (derive && kind) for (const o of derive({ map: parsed, x, y, z, atom: a, index, cell: atoms, kind, ap })?.overlays ?? []) needed.add(o.icon.resource);
+    });
   }
   for (const f of [...needed].sort()) await renderer.loadIcon(f);
-  const result = renderRegion(parsed, { iconSize: renderer.iconSize, ...region, x1, y1, x2, y2, z, appearance: renderer.appearance, icon: f => renderer.icons.get(f)?.dmi ?? null });
+  const { joins: _joins, ...options } = region;
+  const result = renderRegion(parsed, { iconSize: renderer.iconSize, ...options, x1, y1, x2, y2, z, derive, appearance: renderer.appearance, icon: f => renderer.icons.get(f)?.dmi ?? null });
   const provenance = { map: map ?? null, sha256: input.sha256, dme: renderer.project.dme, region: { x1, y1, x2, y2, z }, iconSize: region.iconSize ?? renderer.iconSize, truthLayer: result.truthLayer,
+    joins: derive ? renderer.joins : { profile: 'none', rules: [] },
     icons: [...needed].sort().map(f => ({ resource: f, file: renderer.icons.get(f)?.file ?? null, sha256: renderer.icons.get(f)?.sha256 ?? null })) };
   const png = encodePng(result, { text: { Comment: `byond-devtools static render; ${result.truthLayer}; not a client screenshot` } });
   return { png, result, provenance };

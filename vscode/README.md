@@ -8,7 +8,10 @@ A custom editor for BYOND `.dmm` maps, built on
   "Reopen Editor With..."). The text editor stays the default for `.dmm` files.
 - Pick a z level, the bottom-left tile and a view size (16, 32 or 64 tiles), then Render.
 - The image is the static preview (authored source plus compiled type defaults), not a
-  client screenshot. The report lists everything not drawn exactly.
+  client screenshot. The report lists everything not drawn exactly. For projects with known
+  rules (Civ13), tiles also show read-only neighbour joins: floor edges such as sand beside
+  water, drain ditch and aqueduct junctions. They are recomputed from the whole view and the
+  tiles around it after every paint, erase, undo or redo, and are never written to the map.
 - **show** turfs, objs, mobs and areas toggles which kinds are drawn. **highlight type** dims
   everything except that type and its subtypes (e.g. `/obj/structure/door`). **animate** plays
   animated icon states (8 frames, 200 ms each, every state stepping by its own delays); editing
