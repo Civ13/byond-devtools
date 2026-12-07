@@ -11,8 +11,18 @@
  * with but cannot see).
  *
  * Turf vis_contents are drawn with their turf (VIS_INHERIT_PLANE/LAYER honoured).
- * Not modelled (counted in diagnostics): filters, maptext, movable vis_contents, animation past
- * frame 1, KEEP_TOGETHER groups, secondary-map screen objects and client.color.
+ *
+ * A transform moves the whole tree under it: an overlay's pixel offsets turn and scale with its
+ * parent, about the parent's icon centre. A KEEP_TOGETHER appearance that holds a
+ * BLEND_INSET_OVERLAY entry is composed on its own surface first, at its own plane and layer,
+ * so the inset entries are masked by what the group has drawn so far (a picture clipped to its
+ * backdrop); other KEEP_TOGETHER groups are drawn sprite by sprite (counted as approximate).
+ * Maptext is drawn when the dump carries its text (maptext_text with maptext_x, maptext_y,
+ * maptext_width and maptext_height): plain capitals in a built-in 5x7 face, in the first colour
+ * its markup names, wrapped at <br> only, with text-align and vertical-align read from the markup.
+ * It is counted as approximate: the client's own font, sizes and outlines are not reproduced.
+ * Not modelled (counted in diagnostics): filters, movable vis_contents, animation past frame 1,
+ * secondary-map screen objects and client.color.
  */
 const FLOAT_LAYER = -1, FLOAT_PLANE = -32767;
 const RESET_COLOR = 2, RESET_ALPHA = 4, RESET_TRANSFORM = 8, KEEP_TOGETHER = 32;
@@ -61,6 +71,42 @@ function applyMatrix(m, r, g, b, a) {
 const composeTransform = (inner, outer) => !inner ? outer : !outer ? inner : [
   outer[0] * inner[0] + outer[1] * inner[3], outer[0] * inner[1] + outer[1] * inner[4], outer[0] * inner[2] + outer[1] * inner[5] + outer[2],
   outer[3] * inner[0] + outer[4] * inner[3], outer[3] * inner[1] + outer[4] * inner[4], outer[3] * inner[2] + outer[4] * inner[5] + outer[5]];
+
+/** The map of one appearance in its parent's pixel space: its transform about its icon centre, then its offsets. */
+const localAffine = (t, ox, oy, w, h) => { const cx = w / 2, cy = h / 2; return [t[0], t[1], cx + ox + t[2] - t[0] * cx - t[1] * cy, t[3], t[4], cy + oy + t[5] - t[3] * cx - t[4] * cy]; };
+const isShift = m => m[0] === 1 && m[1] === 0 && m[3] === 0 && m[4] === 1 && Number.isInteger(m[2]) && Number.isInteger(m[5]);
+
+// 5x7 capitals, digits and common marks for maptext: seven rows of five bits, top row first.
+const GLYPHS = Object.freeze({
+  A: '01110,10001,10001,11111,10001,10001,10001', B: '11110,10001,10001,11110,10001,10001,11110', C: '01110,10001,10000,10000,10000,10001,01110',
+  D: '11110,10001,10001,10001,10001,10001,11110', E: '11111,10000,10000,11110,10000,10000,11111', F: '11111,10000,10000,11110,10000,10000,10000',
+  G: '01110,10001,10000,10111,10001,10001,01111', H: '10001,10001,10001,11111,10001,10001,10001', I: '01110,00100,00100,00100,00100,00100,01110',
+  J: '00111,00010,00010,00010,00010,10010,01100', K: '10001,10010,10100,11000,10100,10010,10001', L: '10000,10000,10000,10000,10000,10000,11111',
+  M: '10001,11011,10101,10101,10001,10001,10001', N: '10001,11001,10101,10011,10001,10001,10001', O: '01110,10001,10001,10001,10001,10001,01110',
+  P: '11110,10001,10001,11110,10000,10000,10000', Q: '01110,10001,10001,10001,10101,10010,01101', R: '11110,10001,10001,11110,10100,10010,10001',
+  S: '01111,10000,10000,01110,00001,00001,11110', T: '11111,00100,00100,00100,00100,00100,00100', U: '10001,10001,10001,10001,10001,10001,01110',
+  V: '10001,10001,10001,10001,10001,01010,00100', W: '10001,10001,10001,10101,10101,11011,10001', X: '10001,10001,01010,00100,01010,10001,10001',
+  Y: '10001,10001,01010,00100,00100,00100,00100', Z: '11111,00001,00010,00100,01000,10000,11111',
+  0: '01110,10001,10011,10101,11001,10001,01110', 1: '00100,01100,00100,00100,00100,00100,01110', 2: '01110,10001,00001,00010,00100,01000,11111',
+  3: '11110,00001,00001,01110,00001,00001,11110', 4: '00010,00110,01010,10010,11111,00010,00010', 5: '11111,10000,11110,00001,00001,10001,01110',
+  6: '00110,01000,10000,11110,10001,10001,01110', 7: '11111,00001,00010,00100,01000,01000,01000', 8: '01110,10001,10001,01110,10001,10001,01110',
+  9: '01110,10001,10001,01111,00001,00010,01100', '.': '00000,00000,00000,00000,00000,01100,01100', ',': '00000,00000,00000,00000,01100,00100,01000',
+  ':': '00000,01100,01100,00000,01100,01100,00000', '-': '00000,00000,00000,11111,00000,00000,00000', "'": '00100,00100,01000,00000,00000,00000,00000',
+  '!': '00100,00100,00100,00100,00100,00000,00100', '?': '01110,10001,00001,00010,00100,00000,00100', '/': '00001,00010,00010,00100,01000,01000,10000',
+  '(': '00010,00100,01000,01000,01000,00100,00010', ')': '01000,00100,00010,00010,00010,00100,01000', '%': '11001,11010,00010,00100,01000,01011,10011',
+  '+': '00000,00100,00100,11111,00100,00100,00000', '#': '01010,01010,11111,01010,11111,01010,01010',
+});
+const GLYPH_W = 6, GLYPH_H = 8;
+/** Maptext markup as {lines, color, align, valign}: tags dropped, entities read, <br> as line breaks. */
+export function maptextLines(markup) {
+  const text = String(markup ?? '');
+  const hex = /color\s*:\s*#([0-9a-f]{6})/i.exec(text);
+  const color = hex ? [0, 2, 4].map(i => parseInt(hex[1].slice(i, i + 2), 16) / 255) : [1, 1, 1];
+  const plain = text.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+  return { lines: plain.split('\n'), color, align: /text-align\s*:\s*(center|right)/i.exec(text)?.[1].toLowerCase() ?? 'left',
+    valign: /vertical-align\s*:\s*(middle|bottom)/i.exec(text)?.[1].toLowerCase() ?? 'top' };
+}
 
 /** Blend one premultiplied source pixel into a premultiplied destination buffer. */
 function blendPixel(dst, i, sr, sg, sb, sa, mode) {
@@ -161,20 +207,42 @@ export function renderIngame(dump, icons, { maxPixels = 16 * 1024 * 1024 } = {})
     if (own === undefined) bump('approximate-color', JSON.stringify(a.color).slice(0, 80));
     const alphaM = a.alpha !== 255 && a.alpha != null ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, a.alpha / 255, 0, 0, 0, 0] : null;
     const mine = composeMatrix(own || null, alphaM);
+    // Icon pixels (origin bottom left, y up) to pixels from the root tile's bottom left corner.
+    const ox = (a.pixel_x || 0) + (a.pixel_w || 0), oy = (a.pixel_y || 0) + (a.pixel_z || 0);
+    const dims = a.transform ? icons[a.icon - 1] : null;
+    const local = a.transform ? localAffine(a.transform, ox, oy, dims?.width ?? size, dims?.height ?? size) : [1, 0, ox, 0, 1, oy];
+    let affine;
+    if (!parent) affine = composeTransform(local, [1, 0, ctx.px, 0, 1, ctx.py]);
+    else if (flags & RESET_TRANSFORM) affine = composeTransform(local, [1, 0, parent.flatX, 0, 1, parent.flatY]);
+    else affine = composeTransform(local, parent.affine);
     const node = {
       plane, layer, dir: parent ? parent.dir : a.dir,
       matrix: parent && !(flags & RESET_COLOR) ? composeMatrix(mine, parent.matrix) : mine,
-      px: (parent ? parent.px : ctx.px) + (a.pixel_x || 0) + (a.pixel_w || 0),
-      py: (parent ? parent.py : ctx.py) + (a.pixel_y || 0) + (a.pixel_z || 0),
-      transform: parent && !(flags & RESET_TRANSFORM) ? composeTransform(a.transform || null, parent.transform) : (a.transform || null),
+      affine, flatX: (parent ? parent.flatX : ctx.px) + ox, flatY: (parent ? parent.flatY : ctx.py) + oy,
       blend: a.blend_mode ? BLEND[a.blend_mode] ?? 'overlay' : parent ? parent.blend : 'overlay',
+      group: parent ? parent.group : null,
     };
     if (parent && (flags & RESET_ALPHA)) bump('approximate-flag', 'RESET_ALPHA');
     if (a.filters) bump('not-modelled', 'filters');
-    if (a.maptext) bump('not-modelled', 'maptext');
-    if (flags & KEEP_TOGETHER && (a.overlays.length || a.underlays.length)) bump('approximate-flag', 'KEEP_TOGETHER');
+    // The outermost KEEP_TOGETHER appearance of a tree owns the group: everything under it is
+    // one picture at its plane and layer.
+    if (!node.group && flags & KEEP_TOGETHER && (a.overlays.length || a.underlays.length)) node.group = { plane, layer, blend: node.blend, inset: false, members: 0 };
+    const push = () => {
+      if (!a.icon) return;
+      if (node.group) { node.group.members++; if (node.blend === 'inset') node.group.inset = true; }
+      sprites.push({ ...node, icon: a.icon, state: a.icon_state, x: ctx.x, y: ctx.y, atom: ctx.atom, seq: order++ });
+    };
     a.underlays.forEach(u => expand(u, node, ctx));
-    if (a.icon) sprites.push({ ...node, icon: a.icon, state: a.icon_state, x: ctx.x, y: ctx.y, atom: ctx.atom, seq: order++ });
+    push();
+    // Maptext sits over its own icon, in the box the appearance gives it.
+    if (a.maptext) {
+      if (typeof a.maptext_text !== 'string' || !isShift(affine)) bump('not-modelled', 'maptext');
+      else {
+        bump('approximate', 'maptext');
+        sprites.push({ ...node, text: maptextLines(a.maptext_text), box: [a.maptext_x || 0, a.maptext_y || 0, a.maptext_width || size, a.maptext_height || size],
+          x: ctx.x, y: ctx.y, atom: ctx.atom, seq: order++ });
+      }
+    }
     a.overlays.forEach(o => expand(o, node, ctx));
     return node;
   }
@@ -215,7 +283,15 @@ export function renderIngame(dump, icons, { maxPixels = 16 * 1024 * 1024 } = {})
   const pixelsOf = new Uint32Array(atomIndex);
   // Plane, layer, south over north, then the atom's own order (contents order, then
   // underlays/self/overlays).
-  sprites.sort((p, q) => p.plane - q.plane || p.layer - q.layer || q.y - p.y || p.atom - q.atom || p.seq - q.seq || p.x - q.x);
+  // A group with an inset entry is one picture: it sorts as its owner, and inside it by layer.
+  const groups = new Set();
+  for (const s of sprites) {
+    const g = s.group;
+    if (!g) continue;
+    if (!g.inset) { s.group = null; if (!groups.has(g)) { groups.add(g); bump('approximate-flag', 'KEEP_TOGETHER'); } continue; }
+    s.inner = s.layer; s.plane = g.plane; s.layer = g.layer;
+  }
+  sprites.sort((p, q) => p.plane - q.plane || p.layer - q.layer || q.y - p.y || p.atom - q.atom || (p.inner ?? 0) - (q.inner ?? 0) || p.seq - q.seq || p.x - q.x);
   const masters = new Map();
   for (const m of dump.plane_masters || []) {
     const a = apps[m.appearance - 1];
@@ -224,8 +300,16 @@ export function renderIngame(dump, icons, { maxPixels = 16 * 1024 * 1024 } = {})
   }
   const main = new Float32Array(width * height * 4);
   for (let i = 3; i < main.length; i += 4) main[i] = 1; // the map background is opaque black
-  let drawn = 0, surface = null, surfacePlane = null;
+  let drawn = 0, surface = null, surfacePlane = null, together = null, togetherOf = null;
+  // A finished group is laid on its plane as one picture.
+  const flushGroup = () => {
+    if (!together) return;
+    const dst = surface || main, mode = togetherOf.blend === 'inset' ? 'inset' : togetherOf.blend;
+    for (let i = 0; i < together.length; i += 4) if (together[i + 3] > 0) blendPixel(dst, i, together[i], together[i + 1], together[i + 2], together[i + 3], mode);
+    together = null; togetherOf = null;
+  };
   const flush = () => {
+    flushGroup();
     if (!surface) return;
     const m = masters.get(surfacePlane), mat = composeMatrix(colorMatrix(m.color) || null, m.alpha !== 255 && m.alpha != null ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, m.alpha / 255, 0, 0, 0, 0] : null);
     const mode = BLEND[m.blend_mode] && m.blend_mode ? BLEND[m.blend_mode] : 'overlay';
@@ -239,17 +323,38 @@ export function renderIngame(dump, icons, { maxPixels = 16 * 1024 * 1024 } = {})
   };
   for (const s of sprites) {
     if (s.plane !== surfacePlane) { flush(); surfacePlane = s.plane; if (masters.has(s.plane)) surface = new Float32Array(width * height * 4); }
+    if ((s.group || null) !== togetherOf) { flushGroup(); if (s.group) { togetherOf = s.group; together = new Float32Array(width * height * 4); } }
+    if (s.text) { write(together || surface || main, s); continue; }
     const dmi = icons[s.icon - 1];
     if (!dmi) { bump('missing-icon', String(dump.icons[s.icon - 1]?.source ?? s.icon)); continue; }
     const state = dmi.findState(String(s.state ?? ''));
     if (!state) { if (s.state) bump('missing-state', `${dump.icons[s.icon - 1]?.source ?? s.icon}:${s.state}`); continue; }
     const pixels = dmi.frame(state, typeof s.dir === 'number' ? s.dir : 2, 1, { display: true });
-    draw(surface || main, s, pixels, dmi.width, dmi.height);
+    draw(together || surface || main, s, pixels, dmi.width, dmi.height);
     drawn++;
   }
   flush();
+  function write(dst, s) {
+    const [bx, by, bw, bh] = s.box, { lines, color, align, valign } = s.text;
+    // The box's top left corner on the canvas (y down).
+    const left = (s.x - x1) * size + s.affine[2] + bx, top = (y2 - s.y) * size + size - s.affine[5] - by - bh;
+    const tall = lines.length * GLYPH_H, startY = top + (valign === 'bottom' ? bh - tall : valign === 'middle' ? Math.floor((bh - tall) / 2) : 0);
+    lines.forEach((line, row) => {
+      const wide = line.length * GLYPH_W - 1, startX = left + (align === 'right' ? bw - wide : align === 'center' ? Math.floor((bw - wide) / 2) : 0);
+      [...line.toUpperCase()].forEach((char, col) => {
+        const rows = GLYPHS[char]?.split(',');
+        if (!rows) return;
+        for (let gy = 0; gy < 7; gy++) for (let gx = 0; gx < 5; gx++) if (rows[gy][gx] === '1') {
+          const tx = startX + col * GLYPH_W + gx, ty = startY + row * GLYPH_H + gy;
+          if (tx < left || tx >= left + bw || ty < top || ty >= top + bh || tx < 0 || ty < 0 || tx >= width || ty >= height) continue;
+          blendPixel(dst, (ty * width + tx) * 4, color[0], color[1], color[2], 1, 'overlay');
+        }
+      });
+    });
+  }
   function draw(dst, s, src, sw, sh) {
-    const baseX = (s.x - x1) * size + s.px, baseY = (y2 - s.y) * size + size - sh - s.py;
+    // The root tile's bottom left corner on the canvas (y down).
+    const tileX = (s.x - x1) * size, tileY = (y2 - s.y) * size + size;
     const sample = (ix, iy) => { // ix, iy in icon pixels from the top-left
       const si = (iy * sw + ix) * 4, a = src[si + 3] / 255; if (!a) return null;
       let c = [src[si] / 255, src[si + 1] / 255, src[si + 2] / 255, a];
@@ -257,17 +362,20 @@ export function renderIngame(dump, icons, { maxPixels = 16 * 1024 * 1024 } = {})
       return c;
     };
     const put = (tx, ty, c) => { if (!c || !c[3] || tx < 0 || ty < 0 || tx >= width || ty >= height) return; if (c[3] > 0.02) pixelsOf[s.atom]++; blendPixel(dst, (ty * width + tx) * 4, c[0] * c[3], c[1] * c[3], c[2] * c[3], c[3], s.blend); };
-    if (!s.transform) { for (let iy = 0; iy < sh; iy++) for (let ix = 0; ix < sw; ix++) put(baseX + ix, baseY + iy, sample(ix, iy)); return; }
-    // Transformed: inverse-map each destination pixel (nearest neighbour) about the icon centre.
-    const [a, b, c, d, e, f] = s.transform, det = a * e - b * d;
+    const [a, b, c, d, e, f] = s.affine;
+    if (isShift(s.affine)) { const baseX = tileX + c, baseY = tileY - sh - f; for (let iy = 0; iy < sh; iy++) for (let ix = 0; ix < sw; ix++) put(baseX + ix, baseY + iy, sample(ix, iy)); return; }
+    // Transformed: inverse-map each destination pixel (nearest neighbour) inside the bounds of
+    // the icon's four corners.
+    const det = a * e - b * d;
     if (!det) return;
-    const cx = sw / 2, cy = sh / 2, reach = Math.ceil(Math.hypot(sw, sh) * Math.max(1, Math.hypot(a, b, d, e)));
-    for (let oy = -reach; oy < reach; oy++) for (let ox = -reach; ox < reach; ox++) {
-      const X = ox + 0.5 - c, Y = -(oy + 0.5) - f; // centre-relative, y up
-      const ux = (e * X - b * Y) / det, uy = (-d * X + a * Y) / det;
-      const ix = Math.floor(ux + cx), iy = Math.floor(cy - uy);
+    const xs = [c, a * sw + c, b * sh + c, a * sw + b * sh + c], ys = [f, d * sw + f, e * sh + f, d * sw + e * sh + f];
+    const minX = Math.floor(Math.min(...xs)), maxX = Math.ceil(Math.max(...xs)), minY = Math.floor(Math.min(...ys)), maxY = Math.ceil(Math.max(...ys));
+    for (let Y = minY; Y < maxY; Y++) for (let X = minX; X < maxX; X++) {
+      const px = X + 0.5 - c, py = Y + 0.5 - f; // pixel centre, y up
+      const ux = (e * px - b * py) / det, uy = (-d * px + a * py) / det;
+      const ix = Math.floor(ux), iy = sh - 1 - Math.floor(uy);
       if (ix < 0 || iy < 0 || ix >= sw || iy >= sh) continue;
-      put(baseX + Math.floor(cx) + ox, baseY + Math.floor(cy) + oy, sample(ix, iy));
+      put(tileX + X, tileY - 1 - Y, sample(ix, iy));
     }
   }
   const rgba = new Uint8Array(width * height * 4);

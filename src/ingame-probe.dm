@@ -93,6 +93,13 @@ var/global/datum/devtools_ingame_probe/devtools_ingame_probe = new
 		"pixel_w" = M.pixel_w, "pixel_z" = M.pixel_z, "color" = value(M.color), "alpha" = M.alpha,
 		"blend_mode" = M.blend_mode, "appearance_flags" = M.appearance_flags, "invisibility" = M.invisibility,
 		"filters" = length(M.filters), "maptext" = length(M.maptext) ? 1 : 0)
+	// Maptext, when there is any: the markup and its box (the renderer writes it approximately).
+	if(length(M.maptext))
+		row["maptext_text"] = "[M.maptext]"
+		row["maptext_x"] = M.maptext_x
+		row["maptext_y"] = M.maptext_y
+		row["maptext_width"] = M.maptext_width
+		row["maptext_height"] = M.maptext_height
 	var/matrix/T = M.transform
 	if(T && (T.a != 1 || T.b != 0 || T.c != 0 || T.d != 0 || T.e != 1 || T.f != 0))
 		row["transform"] = list(T.a, T.b, T.c, T.d, T.e, T.f)
