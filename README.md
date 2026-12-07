@@ -177,7 +177,7 @@ node src/cli.js render --root /path/to/Civ13 --dme civ13.dme --byond BIN \
   `hills` draws the game's slope tint and terrace line sprites (`icons/turf/terrain_shade.dmi`,
   `terrain_terrace.dmi`) above the ground and below objects, lit from the north-west as when
   no sun lights the hills; built floors, floor covers and water stay unshaded and snow takes the
-  game's colour matrix. `map` tints the ground by level (teal lowland through green, yellow,
+  game's colour matrix. `map` tints the ground by level (green lowland through yellow,
   orange and brown to pale summits) with a dark contour line at every whole level.
   `--heights-file` renders with another file. A file the game would ignore (missing, wrong
   size, bad row) is reported as `heights-ignored` and the map renders flat; water flow lines

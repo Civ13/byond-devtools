@@ -110,7 +110,7 @@
     const where = el('div', { className: 'where' }, `(${cell.x},${cell.y},${cell.z}) key ${cell.key ?? '-'} `);
     if (cell.key) { const b = el('button', { textContent: 'Show in text', className: 'small secondary', title: 'Open the .dmm beside this editor at this tile\'s key definition' }); b.addEventListener('click', () => send({ type: 'reveal', key: cell.key })); where.append(b); }
     box.append(where);
-    if (cell.height) box.append(el('div', { className: 'where', title: cell.height.file }, `ground level ${cell.height.level}`));
+    if (cell.height) box.append(el('div', { className: 'where', title: `Ground height from ${cell.height.file}` }, `ground level ${cell.height.level}`));
     if (!cell.key) { box.append(el('div', {}, 'No authored cell here; cells outside the map\'s grid blocks cannot be added.')); return; }
     const atoms = draft ?? cell.atoms;
     atoms.forEach((a, i) => {

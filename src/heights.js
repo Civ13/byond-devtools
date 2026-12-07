@@ -228,8 +228,8 @@ export function composeDerive(...hooks) {
   };
 }
 
-// Height map colours (hypsometric): teal lowland, green, yellow, orange, brown, pale summits.
-const RAMP = [[0, [30, 150, 170]], [3, [110, 190, 80]], [6, [235, 215, 90]], [10, [220, 130, 50]], [14, [140, 70, 45]], [18, [240, 236, 228]]];
+// Height map colours (hypsometric): green lowland (never blue, which would read as water), yellow, orange, brown, pale summits.
+const RAMP = [[0, [50, 120, 70]], [3, [140, 190, 85]], [6, [235, 215, 90]], [10, [220, 130, 50]], [14, [140, 70, 45]], [18, [240, 236, 228]]];
 function rampColour(h) {
   if (h <= RAMP[0][0]) return RAMP[0][1];
   for (let i = 1; i < RAMP.length; i++) if (h <= RAMP[i][0]) {
