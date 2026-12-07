@@ -77,11 +77,12 @@ export function renderScanBounds(map, { x1, y1, x2, y2 }, margin) {
  * Limits: at most `maxTiles` output tiles and `maxPixels` output pixels.
  * `anchorMargin` may look up to four tiles outside the output for overhanging sprites.
  */
-export function renderRegion(map, { x1, y1, x2, y2, z, iconSize = 32, appearance, icon, areas = false, showInvisible = false, grid = 0,
+export function renderRegion(map, { x1, y1, x2, y2, z, iconSize = 32, appearance, icon, areas = false, showInvisible = false, seeInvisible = 0, grid = 0,
   filter = null, timeDs = null, derive = null, anchorMargin = 0, maxTiles = 128 * 128, maxPixels = 16 * 1024 * 1024 }) {
   const keep = atomFilter(filter);
   for (const v of [x1, y1, x2, y2, z]) if (!Number.isSafeInteger(v) || v < 1) throw new TypeError('Region coordinates must be positive integers');
   if (x2 < x1 || y2 < y1) throw new RangeError('Empty region');
+  if (!Number.isSafeInteger(seeInvisible) || seeInvisible < 0 || seeInvisible > 101) throw new RangeError('see_invisible must be an integer from 0 to 101');
   if (!Number.isInteger(anchorMargin) || anchorMargin < 0 || anchorMargin > MAX_ANCHOR_MARGIN) throw new RangeError('Invalid anchor margin');
   const tilesW = x2 - x1 + 1, tilesH = y2 - y1 + 1;
   if (tilesW * tilesH > maxTiles) throw new RangeError(`Region of ${tilesW * tilesH} tiles exceeds the ${maxTiles}-tile limit`);
@@ -111,7 +112,7 @@ export function renderRegion(map, { x1, y1, x2, y2, z, iconSize = 32, appearance
         }
         return;
       }
-      if (!showInvisible && typeof ap.invisibility === 'number' && ap.invisibility > 0) { if (inView) bump('invisible-skipped', a.path); return; }
+      if (!showInvisible && typeof ap.invisibility === 'number' && ap.invisibility > seeInvisible) { if (inView) bump('invisible-skipped', a.path); return; }
       if (inView) for (const v of ap.unresolved) bump('approximate-var', `${a.path}.${v}`);
       if (ap.icon == null) return; // no icon: nothing to draw, as in game
       // Preview joins: a derived icon_state and overlays from the neighbours (never written back).

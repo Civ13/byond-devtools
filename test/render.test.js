@@ -74,6 +74,22 @@ test('options: invisible atoms, sub-regions, grid and missing icon files', async
   assert.deepEqual(r.diagnostics.map(d => d.code), ['missing-icon']);
   assert.deepEqual(px(r, 0, 0), [255, 0, 255, 255]);
 });
+test('see_invisible draws atoms up to that invisibility, as a body with that sight sees them', () => {
+  const map = parseDmm('"a" = (/obj/loft,/obj/ghost,/turf)\n(1,1,1) = {"\na\n"}\n');
+  const colours = { '/obj/loft': [0, 0, 255, 255], '/obj/ghost': [255, 0, 0, 255], '/turf': [0, 255, 0, 255] };
+  const invis = { '/obj/loft': 30, '/obj/ghost': 60, '/turf': 0 };
+  const fake = { width: 2, height: 2, findState: () => ({}), frame: () => null };
+  const appearance = a => ({ icon: { resource: a.path + '.dmi' }, icon_state: '', invisibility: invis[a.path], layer: { '/turf': 2, '/obj/loft': 9, '/obj/ghost': 10 }[a.path], unresolved: [] });
+  const icon = f => ({ ...fake, frame: () => { const o = new Uint8Array(16); for (let i = 0; i < 4; i++) o.set(colours[f.replace('.dmi', '')], i * 4); return o; } });
+  const at = r => Array.from(r.rgba.slice(0, 4));
+  const ground = renderRegion(map, { x1: 1, y1: 1, x2: 1, y2: 1, z: 1, iconSize: 2, appearance, icon });
+  assert.deepEqual(at(ground), [0, 255, 0, 255]);
+  assert.equal(ground.diagnostics.find(d => d.code === 'invisible-skipped' && d.detail === '/obj/loft')?.count, 1);
+  const loft = renderRegion(map, { x1: 1, y1: 1, x2: 1, y2: 1, z: 1, iconSize: 2, appearance, icon, seeInvisible: 30 });
+  assert.deepEqual(at(loft), [0, 0, 255, 255]);
+  assert.deepEqual(loft.diagnostics.map(d => `${d.code} ${d.detail}`), ['invisible-skipped /obj/ghost']);
+  assert.throws(() => renderRegion(map, { x1: 1, y1: 1, x2: 1, y2: 1, z: 1, iconSize: 2, appearance, icon, seeInvisible: -1 }), RangeError);
+});
 test('equal layers draw south rows over north rows and later stack entries over earlier ones', () => {
   const map = parseDmm('"a" = (/obj/one,/obj/two,/turf)\n"b" = (/obj/tall,/turf)\n(1,1,1) = {"\na\nb\n"}\n');
   const colours = { '/obj/one': [255, 0, 0, 255], '/obj/two': [0, 255, 0, 255], '/obj/tall': [0, 0, 255, 255] };
