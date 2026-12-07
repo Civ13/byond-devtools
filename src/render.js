@@ -77,11 +77,18 @@ export function renderScanBounds(map, { x1, y1, x2, y2 }, margin) {
  * Limits: at most `maxTiles` output tiles and `maxPixels` output pixels.
  * `anchorMargin` may look up to four tiles outside the output for overhanging sprites.
  */
-export function renderRegion(map, { x1, y1, x2, y2, z, iconSize = 32, appearance, icon, areas = false, showInvisible = false, grid = 0,
+export function renderRegion(map, { x1, y1, x2, y2, z, iconSize = 32, appearance, icon, areas = false, showInvisible = false, seeInvisible = 0, seeThrough = null, grid = 0,
   filter = null, timeDs = null, derive = null, anchorMargin = 0, maxTiles = 128 * 128, maxPixels = 16 * 1024 * 1024 }) {
   const keep = atomFilter(filter);
   for (const v of [x1, y1, x2, y2, z]) if (!Number.isSafeInteger(v) || v < 1) throw new TypeError('Region coordinates must be positive integers');
   if (x2 < x1 || y2 < y1) throw new RangeError('Empty region');
+  if (!Number.isSafeInteger(seeInvisible) || seeInvisible < 0 || seeInvisible > 101) throw new RangeError('see_invisible must be an integer from 0 to 101');
+  // seeThrough: {upTo, alpha?, color?} draws atoms hidden from this sight but with invisibility
+  // up to upTo faintly, as a game's see-through copy of a storey overhead would look.
+  const through = seeThrough == null ? null : { upTo: seeThrough.upTo, alpha: seeThrough.alpha ?? 60, color: seeThrough.color ?? null };
+  if (through && (!Number.isSafeInteger(through.upTo) || through.upTo <= seeInvisible || through.upTo > 101)) throw new RangeError('see_through must be an integer above see_invisible, at most 101');
+  if (through && (!Number.isSafeInteger(through.alpha) || through.alpha < 1 || through.alpha > 255)) throw new RangeError('see_through alpha must be an integer from 1 to 255');
+  if (through && through.color !== null && !parseColor(through.color)) throw new RangeError('see_through colour must be #rrggbb');
   if (!Number.isInteger(anchorMargin) || anchorMargin < 0 || anchorMargin > MAX_ANCHOR_MARGIN) throw new RangeError('Invalid anchor margin');
   const tilesW = x2 - x1 + 1, tilesH = y2 - y1 + 1;
   if (tilesW * tilesH > maxTiles) throw new RangeError(`Region of ${tilesW * tilesH} tiles exceeds the ${maxTiles}-tile limit`);
@@ -111,13 +118,18 @@ export function renderRegion(map, { x1, y1, x2, y2, z, iconSize = 32, appearance
         }
         return;
       }
-      if (!showInvisible && typeof ap.invisibility === 'number' && ap.invisibility > 0) { if (inView) bump('invisible-skipped', a.path); return; }
+      let faint = false;
+      if (!showInvisible && typeof ap.invisibility === 'number' && ap.invisibility > seeInvisible) {
+        if (!through || ap.invisibility > through.upTo) { if (inView) bump('invisible-skipped', a.path); return; }
+        faint = true;
+      }
       if (inView) for (const v of ap.unresolved) bump('approximate-var', `${a.path}.${v}`);
       if (ap.icon == null) return; // no icon: nothing to draw, as in game
       // Preview joins: a derived icon_state and overlays from the neighbours (never written back).
       const joined = derive ? derive({ map, x, y, z, atom: a, index: i, cell: cell.atoms, kind, ap }) : null;
       if (inView) for (const n of joined?.notes ?? []) bump(n.code, n.detail);
       if (joined?.icon_state !== undefined) ap = { ...ap, icon_state: joined.icon_state };
+      if (faint) ap = { ...ap, alpha: Math.round((typeof ap.alpha === 'number' ? ap.alpha : 255) * through.alpha / 255), ...(through.color ? { color: through.color } : {}) };
       const plane = typeof ap.plane === 'number' ? ap.plane : 0, layer = typeof ap.layer === 'number' ? ap.layer : KIND_LAYER[kind];
       sprites.push({ x, y, plane, layer, stack, sub: 0, ap, inView, path: a.path, dim: shown === 'dim' });
       // Overlays draw with their atom, in list order, and take its offsets, colour and alpha.
