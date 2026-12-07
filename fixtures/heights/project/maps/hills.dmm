@@ -1,0 +1,18 @@
+"a" = (/turf/floor/grass,/area/zone)
+"b" = (/turf/floor/dirt,/area/zone)
+"c" = (/turf/floor/winter,/area/zone)
+"d" = (/turf/floor,/area/zone)
+"e" = (/turf/floor/beach/water,/area/zone)
+"f" = (/obj/covers,/turf/floor/grass,/area/zone)
+"g" = (/turf/wall/rockwall,/area/zone)
+"h" = (/obj/covers/wood_wall,/turf/floor/grass,/area/zone)
+"i" = (/obj/map_metadata/hills,/turf/floor/beach/water,/area/zone)
+"j" = (/obj/rock,/turf/floor/grass,/area/zone)
+
+(1,1,1) = {"
+aaaaaa
+aabjca
+adaaaa
+eafaag
+iahaaa
+"}

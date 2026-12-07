@@ -11,12 +11,12 @@
   const view = () => { const size = Number($('size').value), x = Number($('x').value) || 1, y = Number($('y').value) || 1, z = Number($('z').value) || 1; return { x1: x, y1: y, x2: x + size - 1, y2: y + size - 1, z, size }; };
   function render() {
     const v = view(); status('Rendering...');
-    const kinds = ['turf', 'obj', 'mob', 'area'].filter(k => $(`k-${k}`).checked), focus = $('focus').value.trim(), animate = $('animate').checked;
+    const kinds = ['turf', 'obj', 'mob', 'area'].filter(k => $(`k-${k}`).checked), focus = $('focus').value.trim(), animate = $('animate').checked, heights = $('heights').value;
     const compare = $('compare').checked ? ($('ref').value.trim() || 'HEAD') : null;
-    vscode.setState({ x: v.x1, y: v.y1, z: v.z, size: v.size, tool, brush: $('brush').value, kinds, focus, animate, compare: $('compare').checked, ref: $('ref').value });
+    vscode.setState({ x: v.x1, y: v.y1, z: v.z, size: v.size, tool, brush: $('brush').value, kinds, focus, animate, heights, compare: $('compare').checked, ref: $('ref').value });
     if (animate && !compare) status('Rendering 8 frames...');
     if (compare) status(`Comparing with ${compare}...`);
-    send({ type: 'render', view: { x1: v.x1, y1: v.y1, x2: v.x2, y2: v.y2, z: v.z, kinds, focus, animate, compare } });
+    send({ type: 'render', view: { x1: v.x1, y1: v.y1, x2: v.x2, y2: v.y2, z: v.z, kinds, focus, animate, heights, compare } });
   }
   // The PNG goes in as a blob: URL (no data: URL length limits), and the extension hears back
   // whether it actually displayed, so a blank view always comes with a reason.
@@ -110,6 +110,7 @@
     const where = el('div', { className: 'where' }, `(${cell.x},${cell.y},${cell.z}) key ${cell.key ?? '-'} `);
     if (cell.key) { const b = el('button', { textContent: 'Show in text', className: 'small secondary', title: 'Open the .dmm beside this editor at this tile\'s key definition' }); b.addEventListener('click', () => send({ type: 'reveal', key: cell.key })); where.append(b); }
     box.append(where);
+    if (cell.height) box.append(el('div', { className: 'where', title: cell.height.file }, `ground level ${cell.height.level}`));
     if (!cell.key) { box.append(el('div', {}, 'No authored cell here; cells outside the map\'s grid blocks cannot be added.')); return; }
     const atoms = draft ?? cell.atoms;
     atoms.forEach((a, i) => {
@@ -169,6 +170,7 @@
       if (state.kinds) for (const k of ['turf', 'obj', 'mob', 'area']) $(`k-${k}`).checked = state.kinds.includes(k);
       if (state.focus) $('focus').value = state.focus;
       if (state.animate) $('animate').checked = true;
+      if (state.heights) $('heights').value = state.heights;
       if (state.ref) $('ref').value = state.ref;
       if (state.compare) $('compare').checked = true;
       $('report').textContent = `world ${summary.world.maxX}x${summary.world.maxY}x${summary.world.maxZ}, ${summary.cellCount} cells, ${summary.dictionaryEntries} entries` +
@@ -185,7 +187,7 @@
       if (m.compare) { status(`(${m.region.x1},${m.region.y1})-(${m.region.x2},${m.region.y2}) z${m.region.z} compared with ${m.compare.ref}: ${m.compare.changedTiles} changed tile(s) outlined (yellow modified, blue reordered, green added, red removed)`); return; }
       status(m.layersHidden ? 'All map layers are hidden. Enable a layer to see it.'
         : m.drawn === 0 ? 'Nothing in this view could be drawn: no icon resolved (see Report).'
-        : `(${m.region.x1},${m.region.y1})-(${m.region.x2},${m.region.y2}) z${m.region.z} - ${m.drawn} sprites, ${m.truthLayer}${m.animation ? `, animated (${m.animation.frames} frames)` : ''}${m.focus ? `, highlighting ${m.focus}` : ''}, not a client screenshot`);
+        : `(${m.region.x1},${m.region.y1})-(${m.region.x2},${m.region.y2}) z${m.region.z} - ${m.drawn} sprites, ${m.truthLayer}${m.animation ? `, animated (${m.animation.frames} frames)` : ''}${m.focus ? `, highlighting ${m.focus}` : ''}${m.heights?.file && !m.heights.error ? `, ${m.heights.mode === 'map' ? 'height map' : 'hills'} from ${m.heights.file}` : ''}, not a client screenshot`);
       $('report').textContent = (m.diagnostics.length ? m.diagnostics.map(d => `${d.code} ${d.detail} x${d.count}`).join('\n') : 'Everything drawn exactly.');
     } else if (m.type === 'cell') {
       if (!selected || m.cell.x !== selected.x || m.cell.y !== selected.y || m.cell.z !== selected.z) return;
@@ -220,6 +222,7 @@
   $('go').addEventListener('click', render);
   for (const id of ['k-turf', 'k-obj', 'k-mob', 'k-area', 'animate', 'compare']) $(id).addEventListener('change', render);
   $('focus').addEventListener('change', render);
+  $('heights').addEventListener('change', render);
   $('undo').addEventListener('click', () => send({ type: 'undo' }));
   $('redo').addEventListener('click', () => send({ type: 'redo' }));
   setTool(state.tool || 'select');

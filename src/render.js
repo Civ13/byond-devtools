@@ -4,7 +4,8 @@
  *
  * Truth layer: authored source + compiled type defaults. It is NOT a client screenshot.
  * Not modelled: New()/Initialize() changes, smoothing/overlays added at runtime, lighting,
- * (except the neighbour joins a `derive` hook from src/joins.js reproduces, read-only),
+ * (except the neighbour joins and hill shading a `derive` hook from src/joins.js and
+ * src/heights.js reproduces, read-only),
  * filters, transforms, planes' render relays, see_invisible. Animated states show frame 1, or the
  * frame due at `timeDs` deciseconds when that is given (all animations started together).
  * Every atom that cannot be drawn exactly is counted in `diagnostics`, never silently skipped.
@@ -50,6 +51,8 @@ export function appearanceResolver(tree, sourceLine, defines, resolveVar) {
 
 function parseColor(value) {
   if (value == null) return null;
+  // A colour matrix as a list of 9 (rgb rows) or 12 (plus a constant row) numbers.
+  if (Array.isArray(value) && (value.length === 9 || value.length === 12) && value.every(n => typeof n === 'number' && Number.isFinite(n))) return { matrix: value };
   const m = typeof value === 'string' && /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(value);
   if (!m) return undefined; // matrices, names and lists are not modelled
   const n = parseInt(m[1], 16);
@@ -118,8 +121,9 @@ export function renderRegion(map, { x1, y1, x2, y2, z, iconSize = 32, appearance
       const plane = typeof ap.plane === 'number' ? ap.plane : 0, layer = typeof ap.layer === 'number' ? ap.layer : KIND_LAYER[kind];
       sprites.push({ x, y, plane, layer, stack, sub: 0, ap, inView, path: a.path, dim: shown === 'dim' });
       // Overlays draw with their atom, in list order, and take its offsets, colour and alpha.
-      (joined?.overlays ?? []).forEach((o, k) => sprites.push({ x, y, plane, layer, stack, sub: k + 1, inView, path: a.path, dim: shown === 'dim',
-        ap: { ...ap, icon: o.icon, icon_state: o.icon_state, dir: o.dir } }));
+      // An overlay with its own layer (an image given a layer, as the game's hill shading is) draws at that layer.
+      (joined?.overlays ?? []).forEach((o, k) => sprites.push({ x, y, plane, layer: typeof o.layer === 'number' ? o.layer : layer, stack, sub: k + 1, inView, path: a.path, dim: shown === 'dim',
+        ap: { ...ap, icon: o.icon, icon_state: o.icon_state, dir: o.dir, ...(o.color !== undefined ? { color: o.color } : {}) } }));
     });
   }
   // Draw order: plane, then layer, then position in the tile's stack, then south rows over north.
@@ -177,7 +181,12 @@ function blit(dst, dw, dh, src, sw, sh, ox, oy, tint, alpha) {
       const tx = ox + x; if (tx < 0 || tx >= dw) continue;
       const si = (y * sw + x) * 4; let a = src[si + 3]; if (!a) continue;
       let r = src[si], g = src[si + 1], b = src[si + 2];
-      if (tint) { r = (r * tint[0]) / 255; g = (g * tint[1]) / 255; b = (b * tint[2]) / 255; a = (a * tint[3]) / 255; }
+      if (tint?.matrix) {
+        const m = tint.matrix, c = m.length === 12 ? m.slice(9) : [0, 0, 0], r0 = r, g0 = g, b0 = b;
+        r = Math.min(255, Math.max(0, r0 * m[0] + g0 * m[3] + b0 * m[6] + c[0] * 255));
+        g = Math.min(255, Math.max(0, r0 * m[1] + g0 * m[4] + b0 * m[7] + c[1] * 255));
+        b = Math.min(255, Math.max(0, r0 * m[2] + g0 * m[5] + b0 * m[8] + c[2] * 255));
+      } else if (tint) { r = (r * tint[0]) / 255; g = (g * tint[1]) / 255; b = (b * tint[2]) / 255; a = (a * tint[3]) / 255; }
       a = (a * alpha) / 255;
       const di = (ty * dw + tx) * 4, da = dst[di + 3] / 255, sa = a / 255, oa = sa + da * (1 - sa);
       if (oa <= 0) continue;

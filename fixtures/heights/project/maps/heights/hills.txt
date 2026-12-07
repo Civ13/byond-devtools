@@ -1,0 +1,8 @@
+civ13-terrain-heights 2
+size 6 5
+z 1
+0012B1
+0124D2
+0124D2
+001221
+000110

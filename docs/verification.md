@@ -95,6 +95,27 @@ and no missing icons or states. Not done: a GUI session of the VS Code editor (i
 re-rendered from the edited text after every change, which `test/joins.test.js` exercises
 through the same session code).
 
+## Terrain heights (2026-12-07)
+
+`src/heights.js` draws Civ13's hills in the static preview and the map editor. The map's
+`/obj/map_metadata` atom names the height file (`terrain_height_file`); the parser follows
+the game's `terrain_heights_parse` (versions 1 and 2, half levels, the same errors leave the
+map flat). Each tile's sprite keys are computed as the game's `light_rows()`/`shade_key()`
+and `terrace_key()` do. `fixtures/heights/project` is an original fixture project (icons
+from `scripts/make-height-fixtures.js` with every state the game bakes, 624 shading and 2,194
+terrace states; type tree recorded with DreamMaker 516.1689). `test/heights.test.js` checks
+the parser and its errors, the keys of every fixture tile, which ground is shaded (natural
+ground and rock walls; not built floors, floor covers or water), the snow colour matrix,
+draw order between the ground and objects, the height map, and the editor's ground level.
+
+Against Civ13 master 647f4bfd: the shading and terrace keys of every tile of
+`maps/heights/nomads_gaia.txt` (z 2, 500x350), `nomads_europe.txt` and
+`nomads_americas_south.txt` equal those from `scripts/terrain_heights.py` (`corner_lights`,
+`terrace_key`), which Civ13's native terrain test holds equal to the game's own procs. A
+32x32 Gaia z2 crop at (380,180) renders with the game's sprites and no missing states. Not
+done: comparing a booted world's turf overlays (`ingame`), and the sun's moving light, which
+turns the terrace lines with the time of day in game; the preview uses the north-west light.
+
 ## Safe map edits (phase 6, 2026-11-07)
 
 `scripts/edit-corpus.js` makes three sample edits on every Civ13 map, in memory and in a

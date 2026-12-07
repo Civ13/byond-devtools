@@ -1,0 +1,3 @@
+// Fixture project for the terrain height tests (src/heights.js): the vars the civ13 height
+// profile reads, with original placeholder icons. Never compiled into a game.
+#include "code/heights.dm"

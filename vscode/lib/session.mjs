@@ -43,7 +43,13 @@ export async function openSession({ text, root, mapRelative, dme, treeFile, byon
   let parsedText = null, parsed = null;
   const current = () => { const t = textOf(); if (t !== parsedText) { parsed = parseDmm(t); parsedText = t; } return parsed; };
   current();
-  let renderer = null, rendererError = null;
+  let renderer = null, rendererError = null, ground = null;
+  // The terrain heights of the current text (the file the map's metadata names), for the cell panel.
+  async function loadGround(r) {
+    ground = r?.heightsFor ? await r.heightsFor(current()) : null;
+    return ground;
+  }
+  const heightMode = h => ['hills', 'map', 'off'].includes(h) ? h : 'hills';
   async function ensureRenderer() {
     if (renderer || rendererError) return renderer;
     if (!dme) { rendererError = 'No .dme found or configured (byondDevtools.dme).'; return null; }
@@ -76,7 +82,9 @@ export async function openSession({ text, root, mapRelative, dme, treeFile, byon
     },
     inspect(x, y, z) {
       const c = current().inspectCell(x, y, z);
-      return c ? { x, y, z, key: c.key, atoms: c.atoms.map(a => ({ path: a.path, overrides: a.overridesRaw, raw: a.raw.trim(), vars: overrideAssignments(a.overridesRaw).map(v => ({ key: v.key, value: v.raw })) })) } : { x, y, z, key: null, atoms: [] };
+      // Ground level from the height file, when the map has one (as of the last render).
+      const height = ground && !ground.heights.error && ground.heights.has(z) ? { level: ground.heights.at(x, y, z), file: ground.file } : null;
+      return c ? { x, y, z, key: c.key, height, atoms: c.atoms.map(a => ({ path: a.path, overrides: a.overridesRaw, raw: a.raw.trim(), vars: overrideAssignments(a.overridesRaw).map(v => ({ key: v.key, value: v.raw })) })) } : { x, y, z, key: null, height, atoms: [] };
     },
     /**
      * Tiles that differ from the map at git revision `ref` (read-only git show of the saved
@@ -94,7 +102,7 @@ export async function openSession({ text, root, mapRelative, dme, treeFile, byon
      * and changed tiles outlined (yellow modified, blue reordered, green added, red removed).
      * Same region and tile grid as render(), so tiles can still be clicked.
      */
-    async compare({ x1, y1, x2, y2, z, kinds, focus, ref = 'HEAD' }) {
+    async compare({ x1, y1, x2, y2, z, kinds, focus, heights, ref = 'HEAD' }) {
       const map = current(), w = map.world;
       x1 = Math.max(1, x1); y1 = Math.max(1, y1); x2 = Math.min(w.maxX, x2); y2 = Math.min(w.maxY, y2);
       if (x2 < x1 || y2 < y1 || z < 1 || z > w.maxZ) throw new RangeError('View is outside the map');
@@ -106,7 +114,7 @@ export async function openSession({ text, root, mapRelative, dme, treeFile, byon
       const beforeText = gitShow(root, mapRelative, ref), region = { x1, y1, x2, y2, z };
       const beforeMap = parseDmm(beforeText);
       if (z > beforeMap.world.maxZ) throw new RangeError(`Level ${z} does not exist at ${ref}`);
-      const { renderOptions } = viewAppearance(kinds, focus), options = { root, ...region, ...renderOptions };
+      const { renderOptions } = viewAppearance(kinds, focus), options = { root, ...region, ...renderOptions, heights: heightMode(heights) };
       const b = await renderMap(r, { ...options, mapText: beforeText }), a = await renderMap(r, { ...options, mapText: textOf() });
       const changes = regionChanges(beforeMap, map, region), gap = 4;
       const full = composeDiff(b.result, a.result, changes, region, r.iconSize, { gap });
@@ -126,9 +134,10 @@ export async function openSession({ text, root, mapRelative, dme, treeFile, byon
     /**
      * Render a view. Options: kinds (atom kinds to draw; default turf, obj, mob), focus (a type
      * path: everything else is dimmed), animate (an animated PNG of ANIMATION_FRAMES frames,
-     * every animated icon state stepping by its own delays).
+     * every animated icon state stepping by its own delays), heights (hills: the game's slope
+     * shading, map: a coloured height map with contours, off).
      */
-    async render({ x1, y1, x2, y2, z, kinds, focus, animate = false }) {
+    async render({ x1, y1, x2, y2, z, kinds, focus, animate = false, heights }) {
       const map = current(), w = map.world;
       x1 = Math.max(1, x1); y1 = Math.max(1, y1); x2 = Math.min(w.maxX, x2); y2 = Math.min(w.maxY, y2);
       if (x2 < x1 || y2 < y1 || z < 1 || z > w.maxZ) throw new RangeError('View is outside the map');
@@ -137,8 +146,9 @@ export async function openSession({ text, root, mapRelative, dme, treeFile, byon
       if (!r) return { error: rendererError, region: { x1, y1, x2, y2, z } };
       const { renderMap } = await load(core, 'render-project.js');
       const { renderOptions, layersHidden, focusType } = viewAppearance(kinds, focus);
-      const options = { root, mapText: textOf(), x1, y1, x2, y2, z, ...renderOptions };
+      const options = { root, mapText: textOf(), x1, y1, x2, y2, z, ...renderOptions, heights: heightMode(heights) };
       const out = await renderMap(r, options);
+      await loadGround(r);
       let png = out.png, animation = null;
       if (animate) {
         const { encodeApng } = await load(core, 'png.js');
@@ -147,7 +157,7 @@ export async function openSession({ text, root, mapRelative, dme, treeFile, byon
         png = encodeApng(frames, { width: out.result.width, height: out.result.height, delaysMs: frames.map(() => ANIMATION_INTERVAL_MS) });
         animation = { frames: ANIMATION_FRAMES, intervalMs: ANIMATION_INTERVAL_MS };
       }
-      return { png: Buffer.from(png).toString('base64'), region: { x1, y1, x2, y2, z }, iconSize: r.iconSize, width: out.result.width, height: out.result.height, drawn: out.result.drawn, diagnostics: out.result.diagnostics, truthLayer: out.result.truthLayer, mapPath: mapRelative, animation, layersHidden, focus: focusType };
+      return { png: Buffer.from(png).toString('base64'), region: { x1, y1, x2, y2, z }, iconSize: r.iconSize, width: out.result.width, height: out.result.height, drawn: out.result.drawn, diagnostics: out.result.diagnostics, truthLayer: out.result.truthLayer, mapPath: mapRelative, animation, layersHidden, focus: focusType, heights: out.provenance.heights };
     },
   };
 }

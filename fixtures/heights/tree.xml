@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<dm>
+
+	<object file="code/heights.dm:1">world
+		<var file="code/heights.dm:2">icon_size
+			<val file="code/heights.dm:2">8</val>
+		</var>
+	</object>
+	<area file="code/heights.dm:3">area
+		<area file="code/heights.dm:3">zone</area>
+	</area>
+	<obj file="code/heights.dm:5">obj
+		<obj file="code/heights.dm:5">map_metadata
+			<var file="code/heights.dm:6">icon
+				<val file="code/heights.dm:6">null</val>
+			</var>
+			<var file="code/heights.dm:7">invisibility
+				<val file="code/heights.dm:7">101</val>
+			</var>
+			<var file="code/heights.dm:8">terrain_height_file
+				<val file="code/heights.dm:8">null</val>
+			</var>
+			<obj file="code/heights.dm:9">hills
+				<var file="code/heights.dm:10">terrain_height_file
+					<val file="code/heights.dm:10">"maps/heights/hills.txt"</val>
+				</var>
+			</obj>
+		</obj>
+		<obj file="code/heights.dm:29">covers
+			<var file="code/heights.dm:30">icon
+				<val file="code/heights.dm:30">'icons/ground.dmi'</val>
+			</var>
+			<var file="code/heights.dm:31">icon_state
+				<val file="code/heights.dm:31">"boards"</val>
+			</var>
+			<var file="code/heights.dm:32">layer
+				<val file="code/heights.dm:32">2.5</val>
+			</var>
+			<var file="code/heights.dm:33">wall
+				<val file="code/heights.dm:33">0</val>
+			</var>
+			<obj file="code/heights.dm:34">wood_wall
+				<var file="code/heights.dm:35">icon_state
+					<val file="code/heights.dm:35">"boardwall"</val>
+				</var>
+				<var file="code/heights.dm:36">wall
+					<val file="code/heights.dm:36">1</val>
+				</var>
+			</obj>
+		</obj>
+		<obj file="code/heights.dm:37">rock
+			<var file="code/heights.dm:38">icon
+				<val file="code/heights.dm:38">'icons/ground.dmi'</val>
+			</var>
+			<var file="code/heights.dm:39">icon_state
+				<val file="code/heights.dm:39">"pebble"</val>
+			</var>
+			<var file="code/heights.dm:40">layer
+				<val file="code/heights.dm:40">3</val>
+			</var>
+		</obj>
+	</obj>
+	<turf file="code/heights.dm:12">turf
+		<turf file="code/heights.dm:12">floor
+			<var file="code/heights.dm:13">icon
+				<val file="code/heights.dm:13">'icons/ground.dmi'</val>
+			</var>
+			<var file="code/heights.dm:14">icon_state
+				<val file="code/heights.dm:14">"plating"</val>
+			</var>
+			<turf file="code/heights.dm:15">grass
+				<var file="code/heights.dm:16">icon_state
+					<val file="code/heights.dm:16">"grass"</val>
+				</var>
+			</turf>
+			<turf file="code/heights.dm:17">dirt
+				<var file="code/heights.dm:18">icon_state
+					<val file="code/heights.dm:18">"dirt"</val>
+				</var>
+			</turf>
+			<turf file="code/heights.dm:19">winter
+				<var file="code/heights.dm:20">icon_state
+					<val file="code/heights.dm:20">"snow"</val>
+				</var>
+			</turf>
+			<turf file="code/heights.dm:21">beach
+				<turf file="code/heights.dm:21">water
+					<var file="code/heights.dm:22">icon_state
+						<val file="code/heights.dm:22">"water"</val>
+					</var>
+				</turf>
+			</turf>
+		</turf>
+		<turf file="code/heights.dm:23">wall
+			<var file="code/heights.dm:24">icon
+				<val file="code/heights.dm:24">'icons/ground.dmi'</val>
+			</var>
+			<var file="code/heights.dm:25">icon_state
+				<val file="code/heights.dm:25">"wall"</val>
+			</var>
+			<turf file="code/heights.dm:26">rockwall
+				<var file="code/heights.dm:27">icon_state
+					<val file="code/heights.dm:27">"rock"</val>
+				</var>
+			</turf>
+		</turf>
+	</turf>
+</dm>
