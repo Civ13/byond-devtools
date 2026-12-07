@@ -20,6 +20,22 @@ export const ANIMATION_FRAMES = 8, ANIMATION_INTERVAL_MS = 200;
 // Built-in atom vars a map can override; the type tree lists only vars a project declares.
 const BUILTIN_VARS = ['alpha', 'color', 'density', 'desc', 'dir', 'icon', 'icon_state', 'invisibility', 'layer', 'luminosity', 'mouse_opacity', 'name', 'opacity', 'pixel_w', 'pixel_x', 'pixel_y', 'pixel_z', 'plane', 'tag'];
 
+// Use exclusions so an explicit empty selection hides everything. The core
+// renderer treats an empty inclusion list as "no restriction."
+const ATOM_KINDS = ['turf', 'obj', 'mob', 'area'];
+function viewAppearance(kinds, focus) {
+  const shown = Array.isArray(kinds) ? kinds.filter(k => ATOM_KINDS.includes(k)) : ATOM_KINDS.slice(0, 3);
+  const focusType = typeof focus === 'string' && focus.trim() ? focus.trim().replace(/\/+$/, '') : null;
+  return {
+    layersHidden: shown.length === 0,
+    focusType,
+    renderOptions: {
+      areas: shown.includes('area'),
+      filter: { excludeKinds: ATOM_KINDS.filter(k => !shown.includes(k)), focus: focusType ? [focusType] : undefined, mode: 'hide' },
+    },
+  };
+}
+
 export async function openSession({ text, root, mapRelative, dme, treeFile, byondBin, core }) {
   const { parseDmm } = await load(core, 'dmm.js');
   const { overrideAssignments } = await load(core, 'world.js');
@@ -78,7 +94,7 @@ export async function openSession({ text, root, mapRelative, dme, treeFile, byon
      * and changed tiles outlined (yellow modified, blue reordered, green added, red removed).
      * Same region and tile grid as render(), so tiles can still be clicked.
      */
-    async compare({ x1, y1, x2, y2, z, ref = 'HEAD' }) {
+    async compare({ x1, y1, x2, y2, z, kinds, focus, ref = 'HEAD' }) {
       const map = current(), w = map.world;
       x1 = Math.max(1, x1); y1 = Math.max(1, y1); x2 = Math.min(w.maxX, x2); y2 = Math.min(w.maxY, y2);
       if (x2 < x1 || y2 < y1 || z < 1 || z > w.maxZ) throw new RangeError('View is outside the map');
@@ -90,7 +106,8 @@ export async function openSession({ text, root, mapRelative, dme, treeFile, byon
       const beforeText = gitShow(root, mapRelative, ref), region = { x1, y1, x2, y2, z };
       const beforeMap = parseDmm(beforeText);
       if (z > beforeMap.world.maxZ) throw new RangeError(`Level ${z} does not exist at ${ref}`);
-      const b = await renderMap(r, { root, mapText: beforeText, ...region }), a = await renderMap(r, { root, mapText: textOf(), ...region });
+      const { renderOptions } = viewAppearance(kinds, focus), options = { root, ...region, ...renderOptions };
+      const b = await renderMap(r, { ...options, mapText: beforeText }), a = await renderMap(r, { ...options, mapText: textOf() });
       const changes = regionChanges(beforeMap, map, region), gap = 4;
       const full = composeDiff(b.result, a.result, changes, region, r.iconSize, { gap });
       // Keep only the highlight panel (the third), so the picture lines up with the tile grid.
@@ -119,11 +136,8 @@ export async function openSession({ text, root, mapRelative, dme, treeFile, byon
       const r = await ensureRenderer();
       if (!r) return { error: rendererError, region: { x1, y1, x2, y2, z } };
       const { renderMap } = await load(core, 'render-project.js');
-      const shownKinds = Array.isArray(kinds) ? kinds.filter(k => ['area', 'turf', 'obj', 'mob'].includes(k)) : ['turf', 'obj', 'mob'];
-      const focusType = typeof focus === 'string' && focus.trim() ? focus.trim().replace(/\/+$/, '') : null;
-      const allDefault = shownKinds.length === 3 && !shownKinds.includes('area');
-      const filter = allDefault && !focusType ? null : { kinds: shownKinds, focus: focusType ? [focusType] : undefined, mode: 'hide' };
-      const options = { root, mapText: textOf(), x1, y1, x2, y2, z, areas: shownKinds.includes('area'), filter };
+      const { renderOptions, layersHidden, focusType } = viewAppearance(kinds, focus);
+      const options = { root, mapText: textOf(), x1, y1, x2, y2, z, ...renderOptions };
       const out = await renderMap(r, options);
       let png = out.png, animation = null;
       if (animate) {
@@ -133,7 +147,7 @@ export async function openSession({ text, root, mapRelative, dme, treeFile, byon
         png = encodeApng(frames, { width: out.result.width, height: out.result.height, delaysMs: frames.map(() => ANIMATION_INTERVAL_MS) });
         animation = { frames: ANIMATION_FRAMES, intervalMs: ANIMATION_INTERVAL_MS };
       }
-      return { png: Buffer.from(png).toString('base64'), region: { x1, y1, x2, y2, z }, iconSize: r.iconSize, width: out.result.width, height: out.result.height, drawn: out.result.drawn, diagnostics: out.result.diagnostics, truthLayer: out.result.truthLayer, mapPath: mapRelative, animation, focus: focusType };
+      return { png: Buffer.from(png).toString('base64'), region: { x1, y1, x2, y2, z }, iconSize: r.iconSize, width: out.result.width, height: out.result.height, drawn: out.result.drawn, diagnostics: out.result.diagnostics, truthLayer: out.result.truthLayer, mapPath: mapRelative, animation, layersHidden, focus: focusType };
     },
   };
 }

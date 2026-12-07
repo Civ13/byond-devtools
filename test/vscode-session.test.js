@@ -39,6 +39,14 @@ test('the editor view hides kinds, highlights a type and animates', async () => 
   assert.equal(apngInfo(Buffer.from(anim.png, 'base64')).frames, ANIMATION_FRAMES); assert.equal(anim.animation.frames, ANIMATION_FRAMES);
   assert.deepEqual(decodePng(Buffer.from(anim.png, 'base64')).rgba, full.rgba);
 });
+test('turning every layer off draws no pixels without changing the map grid', async () => {
+  const s = await openSession({ text, root: ROOT, mapRelative: 'maps/render.dmm', dme: 'render.dme', treeFile: 'fixtures/render/tree.xml', core });
+  const r = await s.render({ x1: 1, y1: 1, x2: 3, y2: 3, z: 1, kinds: [] });
+  assert.equal(r.drawn, 0);
+  assert.equal(r.layersHidden, true);
+  assert.deepEqual(r.region, { x1: 1, y1: 1, x2: 3, y2: 3, z: 1 });
+  assert.ok(decodePng(Buffer.from(r.png, 'base64')).rgba.every(value => value === 0));
+});
 test('without a type tree or BYOND the session explains what to configure', async () => {
   const s = await openSession({ text, root: ROOT, mapRelative: 'maps/render.dmm', dme: 'render.dme', core });
   assert.match((await s.render({ x1: 1, y1: 1, x2: 3, y2: 3, z: 1 })).error, /byondBin/);
@@ -76,6 +84,14 @@ test('the editor compares with a git revision and finds a key\'s line', async ()
     assert.equal(cmp.compare.changedTiles, 1);
     const img = decodePng(Buffer.from(cmp.png, 'base64'));
     assert.deepEqual([img.width, img.height], [cmp.width, cmp.height]); // one panel: lines up with the tile grid
+    const view = { x1: 1, y1: 1, x2: 3, y2: 3, z: 1, kinds: ['turf'] };
+    const turfs = await s.render(view);
+    const filtered = await s.compare({ ...view, ref: 'HEAD' });
+    assert.equal(filtered.compare.changedTiles, 1, 'layer filtering does not change which source tiles changed');
+    assert.equal(filtered.drawn, turfs.drawn, 'compare view respects the selected layers');
+    assert.notDeepEqual(decodePng(Buffer.from(filtered.png, 'base64')).rgba, img.rgba);
+    const focused = await s.compare({ ...view, ref: 'HEAD', focus: '/turf/floor/grass' });
+    assert.notDeepEqual(decodePng(Buffer.from(focused.png, 'base64')).rgba, decodePng(Buffer.from(filtered.png, 'base64')).rgba, 'compare view highlights the selected type');
     const key = s.inspect(1, 1, 1).key, line = s.keyLine(key);
     assert.match(model.text.split('\n')[line - 1], new RegExp(`^"${key}" = \\(`));
     assert.equal(s.keyLine('zz'), null); assert.equal(s.keyLine('a"b'), null);
