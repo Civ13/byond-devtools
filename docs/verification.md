@@ -62,6 +62,12 @@ stack order, dir frames, pixel offsets, tint and alpha blending, bottom-left anc
 16x16 icon, placeholders and diagnostics by hand-computed values. The native CI job
 re-records the fixtures and fails on any difference.
 
+The editor session also checks that a crop matches the pixels from the full
+render when a tree's canopy enters it from an adjacent tile. Project renders
+scan up to four tiles outside the view for sprite anchors. Output dimensions,
+the clickable grid, and map data are unchanged; sprites anchored farther away
+are still outside the preview's search range.
+
 On Civ13 master locally, a 64x64 crop of Gaia z2 and of 1943 Berlin rendered in about
 2.5 s each with no missing icons or states. Berlin reported 6 `unknown-type` placements
 (`su100` track parts that `lint` also flags) and skipped invisible landmarks. Not done:

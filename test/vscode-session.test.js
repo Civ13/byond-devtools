@@ -21,6 +21,23 @@ test('the viewer session summarises, inspects and renders the golden image', asy
   await assert.rejects(s.render({ x1: 1, y1: 1, x2: 3, y2: 3, z: 2 }), /outside the map/);
   assert.equal(MAX_VIEW_TILES, 4096);
 });
+test('a cropped editor view draws a tree that overlaps it from the tile below', async () => {
+  const trees = text.replace('\nhag\ndef\n', '\nhaa\ndeg\n'); // move the 16px tree to (3,2) in an 8px world
+  assert.notEqual(trees, text);
+  const s = await openSession({ text: trees, root: ROOT, mapRelative: 'maps/render.dmm', dme: 'render.dme', treeFile: 'fixtures/render/tree.xml', core });
+  const full = decodePng(Buffer.from((await s.render({ x1: 1, y1: 1, x2: 3, y2: 3, z: 1 })).png, 'base64'));
+  const view = { x1: 3, y1: 3, x2: 3, y2: 3, z: 1 };
+  const cropped = await s.render(view);
+  const img = decodePng(Buffer.from(cropped.png, 'base64'));
+  assert.deepEqual([img.width, img.height], [8, 8]);
+  assert.deepEqual(cropped.region, view);
+  const expected = new Uint8Array(8 * 8 * 4);
+  for (let y = 0; y < 8; y++) expected.set(full.rgba.subarray((y * full.width + 16) * 4, (y * full.width + 24) * 4), y * 8 * 4);
+  assert.deepEqual(img.rgba, expected);
+  const ground = await s.render({ ...view, kinds: ['turf'] });
+  assert.equal(ground.drawn, 1, 'layer filters still apply to anchors outside the crop');
+  assert.notDeepEqual(decodePng(Buffer.from(ground.png, 'base64')).rgba, img.rgba);
+});
 test('the editor view hides kinds, highlights a type and animates', async () => {
   const s = await openSession({ text, root: ROOT, mapRelative: 'maps/render.dmm', dme: 'render.dme', treeFile: 'fixtures/render/tree.xml', core });
   const full = decodePng(Buffer.from((await s.render({ x1: 1, y1: 1, x2: 3, y2: 3, z: 1 })).png, 'base64'));
