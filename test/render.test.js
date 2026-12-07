@@ -90,6 +90,7 @@ test('limits and argument validation', () => {
   const base = { z: 1, appearance: () => ({ icon: null, unresolved: [] }), icon: () => null };
   assert.throws(() => renderRegion(map, { ...base, x1: 0, y1: 1, x2: 1, y2: 1 }), TypeError);
   assert.throws(() => renderRegion(map, { ...base, x1: 2, y1: 1, x2: 1, y2: 1 }), RangeError);
+  assert.throws(() => renderRegion(map, { ...base, x1: 1, y1: 1, x2: 1, y2: 1, anchorMargin: 5 }), /anchor margin/);
   assert.throws(() => renderRegion(map, { ...base, x1: 1, y1: 1, x2: 200, y2: 200 }), /tile limit/);
   assert.throws(() => renderRegion(map, { ...base, x1: 1, y1: 1, x2: 100, y2: 100, iconSize: 64 }), /pixel limit/);
   assert.ok(RENDER_VARS.includes('pixel_w'));

@@ -8,7 +8,7 @@ import { parseTypeTree, resolveVar, collectDefines } from './typetree.js';
 import { parseDmm } from './dmm.js';
 import { decodeDmi } from './dmi.js';
 import { encodePng } from './png.js';
-import { appearanceResolver, renderRegion } from './render.js';
+import { appearanceResolver, renderRegion, renderScanBounds, MAX_ANCHOR_MARGIN } from './render.js';
 import { joinResolver } from './joins.js';
 
 /**
@@ -53,7 +53,9 @@ export async function renderMap(renderer, { root, map, mapText, ...region }) {
   // to learn which icon files the region needs, then load them. joins: false turns joins off.
   const derive = region.joins === false ? null : renderer.derive;
   const needed = new Set();
-  for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) {
+  const anchorMargin = MAX_ANCHOR_MARGIN;
+  const scan = renderScanBounds(parsed, { x1, y1, x2, y2 }, anchorMargin);
+  for (let y = scan.y1; y <= scan.y2; y++) for (let x = scan.x1; x <= scan.x2; x++) {
     const atoms = parsed.inspectCell(x, y, z)?.atoms ?? [];
     atoms.forEach((a, index) => {
       const ap = renderer.appearance(a); if (!(ap.icon && typeof ap.icon === 'object' && ap.icon.resource)) return;
@@ -64,7 +66,7 @@ export async function renderMap(renderer, { root, map, mapText, ...region }) {
   }
   for (const f of [...needed].sort()) await renderer.loadIcon(f);
   const { joins: _joins, ...options } = region;
-  const result = renderRegion(parsed, { iconSize: renderer.iconSize, ...options, x1, y1, x2, y2, z, derive, appearance: renderer.appearance, icon: f => renderer.icons.get(f)?.dmi ?? null });
+  const result = renderRegion(parsed, { iconSize: renderer.iconSize, ...options, x1, y1, x2, y2, z, anchorMargin, derive, appearance: renderer.appearance, icon: f => renderer.icons.get(f)?.dmi ?? null });
   const provenance = { map: map ?? null, sha256: input.sha256, dme: renderer.project.dme, region: { x1, y1, x2, y2, z }, iconSize: region.iconSize ?? renderer.iconSize, truthLayer: result.truthLayer,
     joins: derive ? renderer.joins : { profile: 'none', rules: [] },
     icons: [...needed].sort().map(f => ({ resource: f, file: renderer.icons.get(f)?.file ?? null, sha256: renderer.icons.get(f)?.sha256 ?? null })) };

@@ -56,15 +56,30 @@ function parseColor(value) {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255, m[2] ? parseInt(m[2], 16) : 255];
 }
 
+// Bound the extra work when a small view sits on a large map. Four tiles
+// covers oversized canopy art and ordinary pixel offsets without scanning a level.
+export const MAX_ANCHOR_MARGIN = 4;
+export function renderScanBounds(map, { x1, y1, x2, y2 }, margin) {
+  if (!margin) return { x1, y1, x2, y2 };
+  return {
+    x1: Math.max(1, x1 - margin),
+    y1: Math.max(1, y1 - margin),
+    x2: Math.max(x2, Math.min(map.world.maxX, x2 + margin)),
+    y2: Math.max(y2, Math.min(map.world.maxY, y2 + margin)),
+  };
+}
+
 /**
  * Render tiles x1..x2, y1..y2 on level z. Returns {width, height, rgba, diagnostics, drawn}.
- * Limits: at most `maxTiles` tiles and `maxPixels` output pixels.
+ * Limits: at most `maxTiles` output tiles and `maxPixels` output pixels.
+ * `anchorMargin` may look up to four tiles outside the output for overhanging sprites.
  */
 export function renderRegion(map, { x1, y1, x2, y2, z, iconSize = 32, appearance, icon, areas = false, showInvisible = false, grid = 0,
-  filter = null, timeDs = null, derive = null, maxTiles = 128 * 128, maxPixels = 16 * 1024 * 1024 }) {
+  filter = null, timeDs = null, derive = null, anchorMargin = 0, maxTiles = 128 * 128, maxPixels = 16 * 1024 * 1024 }) {
   const keep = atomFilter(filter);
   for (const v of [x1, y1, x2, y2, z]) if (!Number.isSafeInteger(v) || v < 1) throw new TypeError('Region coordinates must be positive integers');
   if (x2 < x1 || y2 < y1) throw new RangeError('Empty region');
+  if (!Number.isInteger(anchorMargin) || anchorMargin < 0 || anchorMargin > MAX_ANCHOR_MARGIN) throw new RangeError('Invalid anchor margin');
   const tilesW = x2 - x1 + 1, tilesH = y2 - y1 + 1;
   if (tilesW * tilesH > maxTiles) throw new RangeError(`Region of ${tilesW * tilesH} tiles exceeds the ${maxTiles}-tile limit`);
   const width = tilesW * iconSize, height = tilesH * iconSize;
@@ -73,29 +88,37 @@ export function renderRegion(map, { x1, y1, x2, y2, z, iconSize = 32, appearance
   const counts = new Map(), bump = (code, detail) => { const k = `${code}\u0000${detail}`; counts.set(k, (counts.get(k) || 0) + 1); };
   let drawn = 0, holes = 0;
   const sprites = [];
-  for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) {
+  const scan = renderScanBounds(map, { x1, y1, x2, y2 }, anchorMargin);
+  for (let y = scan.y1; y <= scan.y2; y++) for (let x = scan.x1; x <= scan.x2; x++) {
+    const inView = x >= x1 && x <= x2 && y >= y1 && y <= y2;
     const cell = map.inspectCell(x, y, z);
-    if (!cell) { holes++; continue; }
+    if (!cell) { if (inView) holes++; continue; }
     // Native contents order: turfs (underlays first), then objs, then mobs; areas below all.
     const atoms = cell.atoms.map((a, i) => ({ a, i, kind: kindOf(a.path) }));
     const order = [...atoms.filter(t => t.kind === 'area'), ...atoms.filter(t => t.kind === 'turf'), ...atoms.filter(t => t.kind === 'obj'), ...atoms.filter(t => t.kind === 'mob')];
     order.forEach(({ a, i, kind }, stack) => {
       if (kind === 'area' && !areas) return;
       const shown = keep(a.path, kind);
-      if (shown === 'hide') { bump('filtered-out', a.path); return; }
+      if (shown === 'hide') { if (inView) bump('filtered-out', a.path); return; }
       let ap = appearance(a);
-      if (ap.unknownType) { bump('unknown-type', a.path); sprites.push({ x, y, plane: 0, layer: KIND_LAYER[kind], stack, placeholder: true }); return; }
-      if (!showInvisible && typeof ap.invisibility === 'number' && ap.invisibility > 0) { bump('invisible-skipped', a.path); return; }
-      for (const v of ap.unresolved) bump('approximate-var', `${a.path}.${v}`);
+      if (ap.unknownType) {
+        if (inView) {
+          bump('unknown-type', a.path);
+          sprites.push({ x, y, plane: 0, layer: KIND_LAYER[kind], stack, placeholder: true });
+        }
+        return;
+      }
+      if (!showInvisible && typeof ap.invisibility === 'number' && ap.invisibility > 0) { if (inView) bump('invisible-skipped', a.path); return; }
+      if (inView) for (const v of ap.unresolved) bump('approximate-var', `${a.path}.${v}`);
       if (ap.icon == null) return; // no icon: nothing to draw, as in game
       // Preview joins: a derived icon_state and overlays from the neighbours (never written back).
       const joined = derive ? derive({ map, x, y, z, atom: a, index: i, cell: cell.atoms, kind, ap }) : null;
-      for (const n of joined?.notes ?? []) bump(n.code, n.detail);
+      if (inView) for (const n of joined?.notes ?? []) bump(n.code, n.detail);
       if (joined?.icon_state !== undefined) ap = { ...ap, icon_state: joined.icon_state };
       const plane = typeof ap.plane === 'number' ? ap.plane : 0, layer = typeof ap.layer === 'number' ? ap.layer : KIND_LAYER[kind];
-      sprites.push({ x, y, plane, layer, stack, sub: 0, ap, path: a.path, dim: shown === 'dim' });
+      sprites.push({ x, y, plane, layer, stack, sub: 0, ap, inView, path: a.path, dim: shown === 'dim' });
       // Overlays draw with their atom, in list order, and take its offsets, colour and alpha.
-      (joined?.overlays ?? []).forEach((o, k) => sprites.push({ x, y, plane, layer, stack, sub: k + 1, path: a.path, dim: shown === 'dim',
+      (joined?.overlays ?? []).forEach((o, k) => sprites.push({ x, y, plane, layer, stack, sub: k + 1, inView, path: a.path, dim: shown === 'dim',
         ap: { ...ap, icon: o.icon, icon_state: o.icon_state, dir: o.dir } }));
     });
   }
@@ -106,7 +129,13 @@ export function renderRegion(map, { x1, y1, x2, y2, z, iconSize = 32, appearance
     if (s.placeholder) { drawPlaceholder(rgba, width, height, baseX, baseY, iconSize); continue; }
     const ap = s.ap, file = ap.icon && typeof ap.icon === 'object' ? ap.icon.resource : null;
     const dmi = file ? icon(file) : null;
-    if (!dmi) { bump('missing-icon', file ?? String(ap.icon)); drawPlaceholder(rgba, width, height, baseX, baseY, iconSize); continue; }
+    if (!dmi) {
+      if (s.inView) { bump('missing-icon', file ?? String(ap.icon)); drawPlaceholder(rgba, width, height, baseX, baseY, iconSize); }
+      continue;
+    }
+    const ox = baseX + (Number(ap.pixel_x) || 0) + (Number(ap.pixel_w) || 0);
+    const oy = baseY + iconSize - dmi.height - (Number(ap.pixel_y) || 0) - (Number(ap.pixel_z) || 0); // icons anchor bottom-left
+    if (!s.inView && (ox >= width || oy >= height || ox + dmi.width <= 0 || oy + dmi.height <= 0)) continue;
     const state = dmi.findState(String(ap.icon_state ?? ''));
     if (!state) { bump('missing-state', `${file}:${ap.icon_state}`); continue; } // BYOND draws nothing for a missing state
     const pixels = dmi.frame(state, typeof ap.dir === 'number' ? ap.dir : 2, timeDs == null ? 1 : frameAt(state, timeDs), { display: true });
@@ -114,8 +143,6 @@ export function renderRegion(map, { x1, y1, x2, y2, z, iconSize = 32, appearance
     if (tint === undefined) bump('approximate-var', `${s.path}.color`);
     let alpha = typeof ap.alpha === 'number' ? Math.max(0, Math.min(255, Math.trunc(ap.alpha))) : 255; // builtin alpha stores an integer
     if (s.dim) alpha = Math.round(alpha * 0.25);
-    const ox = baseX + (Number(ap.pixel_x) || 0) + (Number(ap.pixel_w) || 0);
-    const oy = baseY + iconSize - dmi.height - (Number(ap.pixel_y) || 0) - (Number(ap.pixel_z) || 0); // icons anchor bottom-left
     blit(rgba, width, height, pixels, dmi.width, dmi.height, ox, oy, tint || null, alpha);
     drawn++;
   }
