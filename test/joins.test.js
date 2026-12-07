@@ -152,3 +152,23 @@ test('the editor refreshes joined neighbours after paint, erase and undo', async
   // The saved patch holds only the painted tile, never derived appearance.
   assert.deepEqual(model.savePatch().edits.map(e => [e.x, e.y, e.set.join(',')]), [[2, 1, '/turf/floor/beach/water,/area/zone']]);
 });
+
+// Civ13 water_diagonal_joins(): water meeting water only across a corner draws a channel.
+const DIAGONAL = parseDmm(dmm(LEGEND, ['gggg', 'ggwg', 'gwgg', 'gggg']));
+const cuts = (map, x, y) => (joined(map, x, y)?.overlays ?? []).filter(o => o.mask).map(o => `${o.icon_state}/${o.mask.icon_state}`);
+test('diagonal water joins: each water tile cuts its corner, each bank gets the water tip', async () => {
+  assert.deepEqual(cuts(DIAGONAL, 2, 2), ['seashallow/join_ne']);
+  assert.deepEqual(cuts(DIAGONAL, 3, 3), ['seashallow/join_sw']);
+  assert.deepEqual(cuts(DIAGONAL, 3, 2), ['seashallow/nub_nw']);
+  assert.deepEqual(cuts(DIAGONAL, 2, 3), ['seashallow/nub_se']);
+  assert.deepEqual(cuts(DIAGONAL, 1, 1), []); // grass away from the pinch
+  assert.deepEqual(cuts(SHORE, 4, 6), []); // sand banks: water already bleeds onto sand
+  const mapText = dmm(LEGEND, ['gggg', 'ggwg', 'gwgg', 'gggg']);
+  const on = await renderMap(renderer, { root: ROOT, mapText, x1: 2, y1: 2, x2: 3, y2: 3 });
+  const off = await renderMap(renderer, { root: ROOT, mapText, x1: 2, y1: 2, x2: 3, y2: 3, joins: false });
+  const at = (png, x, y) => { const img = decodePng(png); const i = (y * img.width + x) * 4; return [...img.rgba.subarray(i, i + 4)]; };
+  // The bank south-east of the pinch (bottom-right tile) shows water in its north-west corner.
+  assert.deepEqual(at(on.png, 8, 8), COLOURS.seashallow);
+  assert.deepEqual(at(on.png, 10, 10), COLOURS.grass);
+  assert.deepEqual(at(off.png, 8, 8), COLOURS.grass);
+});

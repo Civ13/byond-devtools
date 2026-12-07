@@ -8,6 +8,7 @@
 	var/icon_base
 	var/flags
 	var/tier = 0
+	var/liquid = FALSE
 /decl/flooring/grass
 	name = "grass"
 	icon = 'icons/floors.dmi'
@@ -37,6 +38,7 @@
 	icon_base = "seashallow"
 	flags = TURF_HAS_EDGES
 	tier = 2
+	liquid = TRUE
 
 /turf/wall
 	icon = 'icons/floors.dmi'

@@ -90,7 +90,7 @@ export async function renderMap(renderer, { root, map, mapText, heights: heightM
       const ap = renderer.appearance(a); if (!(ap.icon && typeof ap.icon === 'object' && ap.icon.resource)) return;
       needed.add(ap.icon.resource);
       const kind = a.path.startsWith('/turf') ? 'turf' : a.path.startsWith('/obj') ? 'obj' : null;
-      if (derive && kind) for (const o of derive({ map: parsed, x, y, z, atom: a, index, cell: atoms, kind, ap })?.overlays ?? []) needed.add(o.icon.resource);
+      if (derive && kind) for (const o of derive({ map: parsed, x, y, z, atom: a, index, cell: atoms, kind, ap })?.overlays ?? []) { needed.add(o.icon.resource); if (o.mask?.icon?.resource) needed.add(o.mask.icon.resource); }
     });
   }
   for (const f of [...needed].sort()) await renderer.loadIcon(f);
