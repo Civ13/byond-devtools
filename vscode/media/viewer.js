@@ -183,7 +183,8 @@
       if (m.error) { status(m.error); img.removeAttribute('src'); drawOverlay(); return; }
       iconSize = m.iconSize; show(m.png);
       if (m.compare) { status(`(${m.region.x1},${m.region.y1})-(${m.region.x2},${m.region.y2}) z${m.region.z} compared with ${m.compare.ref}: ${m.compare.changedTiles} changed tile(s) outlined (yellow modified, blue reordered, green added, red removed)`); return; }
-      status(m.drawn === 0 ? 'Nothing in this view could be drawn: no icon resolved (see Report).'
+      status(m.layersHidden ? 'All map layers are hidden. Enable a layer to see it.'
+        : m.drawn === 0 ? 'Nothing in this view could be drawn: no icon resolved (see Report).'
         : `(${m.region.x1},${m.region.y1})-(${m.region.x2},${m.region.y2}) z${m.region.z} - ${m.drawn} sprites, ${m.truthLayer}${m.animation ? `, animated (${m.animation.frames} frames)` : ''}${m.focus ? `, highlighting ${m.focus}` : ''}, not a client screenshot`);
       $('report').textContent = (m.diagnostics.length ? m.diagnostics.map(d => `${d.code} ${d.detail} x${d.count}`).join('\n') : 'Everything drawn exactly.');
     } else if (m.type === 'cell') {
