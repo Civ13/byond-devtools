@@ -20,7 +20,10 @@ const OUTER = [[N, E, NE], [N, W, NW], [S, E, SE], [S, W, SW]]; // the game's co
 /**
  * Rule sets by project. Civ13 (sources at Civ13 daf7a0c0):
  * - floor-edges: /turf/floor/update_icon() in code/game/turfs/floor_icon.dm (natural tier
- *   bleeding with the water/sand rule, and SMOOTH_ONLY_WITH_ITSELF carpets).
+ *   bleeding with the water/sand rule, and SMOOTH_ONLY_WITH_ITSELF carpets), plus
+ *   water_diagonal_joins() (Civ13 #9153): open water (/decl/flooring.liquid) that meets water only
+ *   across a corner draws its own water cut to a corner mask over the bank edges ("join_"), and each
+ *   bank at the pinch gets the shallower water's tip ("nub_"). Without a `liquid` var nothing changes.
  * - junction: /obj/structure/sewer_piece/drain/sewer_update_icon() (code/modules/1713/sewers.dm)
  *   and /obj/structure/aqueduct/aqueduct_update_icon() (code/modules/1713/aqueducts.dm). A
  *   subtype that overrides the proc is left alone.
@@ -29,7 +32,8 @@ export const JOIN_PROFILES = Object.freeze({
   none: Object.freeze([]),
   civ13: Object.freeze([
     Object.freeze({ rule: 'floor-edges', name: 'floor edges', floor: '/turf/floor', flooringVar: 'initial_flooring', skipVar: 'set_update_icon',
-      edgesFlag: 'TURF_HAS_EDGES', cornersFlag: 'TURF_HAS_CORNERS', smoothOnlyFlag: 'SMOOTH_ONLY_WITH_ITSELF' }),
+      edgesFlag: 'TURF_HAS_EDGES', cornersFlag: 'TURF_HAS_CORNERS', smoothOnlyFlag: 'SMOOTH_ONLY_WITH_ITSELF',
+      diagonal: Object.freeze({ liquidVar: 'liquid', mask: 'icons/turf/water_diagonal_join.dmi', join: 'join_', nub: 'nub_' }) }),
     Object.freeze({ rule: 'junction', name: 'drains', root: '/obj/structure/sewer_piece', proc: 'sewer_update_icon', procOwner: '/obj/structure/sewer_piece/drain',
       prefixVar: 'junction_prefix', outfall: Object.freeze({ turf: '/turf/floor/beach/water', state: 'outfall' }),
       flagOverlays: Object.freeze([Object.freeze({ var: 'clogged', state: 'clog' })]),
@@ -108,8 +112,9 @@ export function joinResolver(tree, sourceLine, defines, resolveVar, { profile = 
       if (tree.has(path)) {
         const v = n => typeVar(path, n);
         const icon = valueOf(v('icon')), base = valueOf(v('icon_base')), tier = valueOf(v('tier')), flags = flagsOf(v('flags')), label = valueOf(v('name'));
+        const liquid = rule.diagonal ? valueOf(v(rule.diagonal.liquidVar)) : null;
         d = { path, icon: icon && typeof icon === 'object' && icon.resource ? icon : null, base: typeof base === 'string' ? base : null,
-          tier: typeof tier === 'number' ? tier : tier == null ? 0 : undefined, flags, name: typeof label === 'string' ? label : path };
+          tier: typeof tier === 'number' ? tier : tier == null ? 0 : undefined, flags, name: typeof label === 'string' ? label : path, liquid: truthy(liquid) };
       }
       decls.set(path, d); return d;
     }
@@ -181,8 +186,39 @@ export function joinResolver(tree, sourceLine, defines, resolveVar, { profile = 
           }
         }
       }
+      if (rule.diagonal && !(SMOOTH !== undefined && (F.flags & SMOOTH))) diagonalJoins(F, near, overlays, notes, ap);
       return overlays.length || notes.length ? { overlays, notes: [{ code: 'preview-join', detail: rule.name }, ...notes] } : null;
     };
+
+    // water_diagonal_joins(): a channel through a corner where water meets water only diagonally.
+    function diagonalJoins(F, near, overlays, notes, ap) {
+      const D = rule.diagonal, maskIcon = { resource: D.mask };
+      const liquid = c => !!(c?.floor && c.flooring?.liquid);
+      const bank = (c, water) => !!(c?.floor && c.flooring && !c.flooring.liquid && c.flooring.flags !== undefined && (c.flooring.flags & EDGES)
+        && !(water.tier === 2 && c.flooring.tier === 3) && c.flooring.tier > water.tier);
+      const CORNER = [[NE, N, E, 'ne'], [NW, N, W, 'nw'], [SE, S, E, 'se'], [SW, S, W, 'sw']];
+      const piece = (water, ownAp, mask) => {
+        // The game cuts the tile's own icon_state when its icon has it, else the flooring's base.
+        const own = ownAp?.icon && typeof ownAp.icon === 'object' && ownAp.icon.resource;
+        const icon = own ? ownAp.icon : water.icon, state = own ? String(ownAp.icon_state ?? '') : water.base;
+        if (!icon || state == null) { notes.push({ code: 'join-unresolved', detail: `${water.path}.${water.icon ? 'icon_base' : 'icon'}` }); return; }
+        overlays.push({ icon, icon_state: state, dir: S, mask: { icon: maskIcon, icon_state: mask } });
+      };
+      if (F.liquid) {
+        for (const [d, v, h, n] of CORNER) {
+          if (!liquid(near(d)) || !bank(near(v), F) || !bank(near(h), F)) continue;
+          piece(F, ap, `${D.join}${n}`);
+        }
+        return;
+      }
+      for (const [d, v, h, n] of CORNER) {
+        const V = near(v), H = near(h);
+        if (!liquid(V) || !liquid(H) || liquid(near(d))) continue;
+        const self = { floor: true, flooring: F };
+        if (!bank(self, V.flooring) || !bank(self, H.flooring)) continue;
+        piece(H.flooring.tier > V.flooring.tier ? H.flooring : V.flooring, null, `${D.nub}${n}`);
+      }
+    }
   }
 
   function junction(rule) {

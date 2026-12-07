@@ -55,6 +55,9 @@ export const ICONS = {
     { name: 'floor_drain', dirs: 1, paint: (x, y) => x === 3 && y === 3 ? C.drain : CLEAR },
     { name: 'cesspit', dirs: 1, paint: (x, y) => x === 3 && y === 3 ? C.ditch : CLEAR },
     { name: 'well', dirs: 1, paint: (x, y) => x === 3 && y === 3 ? C.wall : CLEAR }]),
+  // Diagonal water join masks (Civ13 water_diagonal_joins): white where the water shows, in that corner.
+  'icons/turf/water_diagonal_join.dmi': () => dmi(8, ['ne', 'nw', 'se', 'sw'].flatMap(c => [['join_', 3], ['nub_', 2]].map(([p, n]) => ({ name: `${p}${c}`, dirs: 1,
+    paint: (x, y) => (c[1] === 'e' ? x >= 8 - n : x < n) && (c[0] === 'n' ? y < n : y >= 8 - n) ? [255, 255, 255, 255] : CLEAR })))),
   'icons/aqueducts.dmi': () => dmi(8, [...junctionStates('channel', C.channel), { name: 'qanat', dirs: 1, paint: (x, y) => x === 3 && y === 3 ? C.channel : CLEAR }]),
 };
 

@@ -123,6 +123,7 @@ export function renderRegion(map, { x1, y1, x2, y2, z, iconSize = 32, appearance
       // Overlays draw with their atom, in list order, and take its offsets, colour and alpha.
       // An overlay with its own layer (an image given a layer, as the game's hill shading is) draws at that layer.
       (joined?.overlays ?? []).forEach((o, k) => sprites.push({ x, y, plane, layer: typeof o.layer === 'number' ? o.layer : layer, stack, sub: k + 1, inView, path: a.path, dim: shown === 'dim',
+        ...(o.mask ? { mask: o.mask } : {}),
         ap: { ...ap, icon: o.icon, icon_state: o.icon_state, dir: o.dir, ...(o.color !== undefined ? { color: o.color } : {}) } }));
     });
   }
@@ -142,7 +143,20 @@ export function renderRegion(map, { x1, y1, x2, y2, z, iconSize = 32, appearance
     if (!s.inView && (ox >= width || oy >= height || ox + dmi.width <= 0 || oy + dmi.height <= 0)) continue;
     const state = dmi.findState(String(ap.icon_state ?? ''));
     if (!state) { bump('missing-state', `${file}:${ap.icon_state}`); continue; } // BYOND draws nothing for a missing state
-    const pixels = dmi.frame(state, typeof ap.dir === 'number' ? ap.dir : 2, timeDs == null ? 1 : frameAt(state, timeDs), { display: true });
+    let pixels = dmi.frame(state, typeof ap.dir === 'number' ? ap.dir : 2, timeDs == null ? 1 : frameAt(state, timeDs), { display: true });
+    if (s.mask) {
+      // An overlay cut to a mask, as icon.Blend(mask, ICON_MULTIPLY) does in game.
+      const mfile = s.mask.icon?.resource, mdmi = mfile ? icon(mfile) : null, mstate = mdmi?.findState(String(s.mask.icon_state));
+      if (!mstate) { if (s.inView) bump(mdmi ? 'missing-state' : 'missing-icon', mdmi ? `${mfile}:${s.mask.icon_state}` : String(mfile)); continue; }
+      const m = mdmi.frame(mstate, 2, 1, { display: true });
+      pixels = Uint8ClampedArray.from(pixels);
+      for (let i = 0; i < pixels.length; i += 4) {
+        const mi = i < m.length ? i : -1;
+        if (mi < 0) { pixels[i + 3] = 0; continue; }
+        pixels[i] = pixels[i] * m[mi] / 255; pixels[i + 1] = pixels[i + 1] * m[mi + 1] / 255;
+        pixels[i + 2] = pixels[i + 2] * m[mi + 2] / 255; pixels[i + 3] = pixels[i + 3] * m[mi + 3] / 255;
+      }
+    }
     const tint = parseColor(ap.color);
     if (tint === undefined) bump('approximate-var', `${s.path}.color`);
     let alpha = typeof ap.alpha === 'number' ? Math.max(0, Math.min(255, Math.trunc(ap.alpha))) : 255; // builtin alpha stores an integer

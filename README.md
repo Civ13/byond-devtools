@@ -163,7 +163,9 @@ node src/cli.js render --root /path/to/Civ13 --dme civ13.dme --byond BIN \
 - Preview joins (`--joins auto|civ13|none`, default `auto`): read-only stand-ins for icon
   updates a game makes from neighbouring tiles, written as data in `src/joins.js` and picked
   from the type tree. The `civ13` set reproduces natural floor edges (tier bleeding, the
-  water/sand rule, inner corners), self-smoothing floors such as carpet, drain ditch
+  water/sand rule, inner corners), diagonal water joins (water meeting water only across a
+  corner draws its own water cut to `water_diagonal_join.dmi` corner masks, as Civ13's
+  `water_diagonal_joins()` does), self-smoothing floors such as carpet, drain ditch
   junctions with their outfall and clog overlays, and aqueduct junctions. They read the
   tiles around the region too, so joins are right at crop edges. Nothing derived is written
   to the map; an authored `icon` or `icon_state` on a junction piece is kept
