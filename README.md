@@ -25,8 +25,9 @@ highlighting, animated states, icon renders, animated PNGs, image comparison and
 
 v0.5.0 added [map resize](#resize-a-map) in the CLI (`resize`), MCP (`map_resize`) and VS Code
 (**BYOND: Resize map**). v0.5.1 widens the dictionary keys when resize needs a key on a full map,
-and is published to Open VSX too. Next, v0.5.2 (on `main`, not yet tagged): edits (CLI, MCP and
-the map editor) widen the keys on a full map as well.
+and is published to Open VSX too; v0.5.2 edits (CLI, MCP and the map editor) widen the keys on a full map
+as well. Next, v0.6.0 (on `main`, not yet tagged): maps with a height file (Civ13 hills) show their
+elevation, as the game's slope shading or a height map, in renders and the map editor (`--heights`).
 
 ## Core parser
 
@@ -170,8 +171,19 @@ node src/cli.js render --root /path/to/Civ13 --dme civ13.dme --byond BIN \
   the rules could not read, and `join-unmodelled` a runtime effect they do not reproduce
   (a ditch's join to a well's runoff). Subtypes that override the game's update proc are
   left alone. Rules are checked against a booted Civ13 world in `docs/verification.md`.
+- Terrain heights (`--heights hills|map|off`, default `hills`): ground levels from the
+  height file a map's metadata atom names (Civ13 hills: `terrain_height_file`, for example
+  `maps/heights/nomads_gaia.txt`), read by `src/heights.js` with the game's own rules.
+  `hills` draws the game's slope tint and terrace line sprites (`icons/turf/terrain_shade.dmi`,
+  `terrain_terrace.dmi`) above the ground and below objects, lit from the north-west as when
+  no sun lights the hills; built floors, floor covers and water stay unshaded and snow takes the
+  game's colour matrix. `map` tints the ground by level (green lowland through yellow,
+  orange and brown to pale summits) with a dark contour line at every whole level.
+  `--heights-file` renders with another file. A file the game would ignore (missing, wrong
+  size, bad row) is reported as `heights-ignored` and the map renders flat; water flow lines
+  are counted as `heights-unmodelled`. `provenance.heights` names the file and its hash.
 - Not modelled: `New()`/`Initialize()` changes, runtime overlays and smoothing beyond the
-  preview joins, lighting, animation past frame 1, filters, transforms, colour matrices,
+  preview joins and hill shading, the sun's moving light on hills, lighting, animation past frame 1, filters, transforms, colour matrices on map atoms,
   `see_invisible`.
 - Everything not drawn exactly is counted in the JSON report: `unknown-type` and
   `missing-icon` draw a magenta/black placeholder, `missing-state` draws nothing (as in
