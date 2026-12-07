@@ -110,3 +110,44 @@ test('turf vis_contents draw with the turf and keep their own layer unless inher
   // An old dump without the column still renders.
   assert.equal(renderIngame(dump, icons).drawn, r.drawn);
 });
+
+test('a transform moves its overlays with it and a KEEP_TOGETHER inset is clipped to the group', async () => {
+  const { renderIngame: render } = await import('../src/ingame-render.js');
+  const solid = (w, h, rgb) => ({ width: w, height: h, findState: () => ({}), frame: () => { const p = new Uint8Array(w * h * 4); for (let i = 0; i < w * h; i++) p.set([...rgb, 255], i * 4); return p; } });
+  const icons = [solid(16, 16, [100, 100, 100]), solid(8, 8, [0, 0, 200]), solid(8, 8, [0, 200, 0])];
+  const base = { icon_state: '', dir: 2, layer: 3, plane: 0, pixel_x: 0, pixel_y: 0, pixel_w: 0, pixel_z: 0, color: null, alpha: 255, blend_mode: 0, appearance_flags: 0, invisibility: 0, overlays: [], underlays: [] };
+  const scene = flags => ({
+    region: [1, 1, 2, 2, 1], icon_size: 8, icons: [{}, {}, {}], plane_masters: [],
+    appearances: [
+      { ...base, icon: null, layer: 1 }, // area and turf: nothing drawn
+      { ...base, icon: 1, appearance_flags: flags, transform: [0.5, 0, 0, 0, 0.5, 0], overlays: [3, 4] },
+      { ...base, icon: 2, layer: -1, plane: -32767, pixel_x: 8, pixel_y: 8, blend_mode: 5 },
+      { ...base, icon: 3, layer: -1, plane: -32767, pixel_x: 12, blend_mode: 5 }],
+    cells: [[1, 1, 1, 1, [[2, 0, 0, '/obj/picture']], '/turf'], [2, 1, 1, 1, [], '/turf'], [1, 2, 1, 1, [], '/turf'], [2, 2, 1, 1, [], '/turf']],
+  });
+  const out = render(scene(32), icons), at = (x, y) => [...out.rgba.slice((y * 16 + x) * 4, (y * 16 + x) * 4 + 3)];
+  assert.deepEqual(out.diagnostics, []);
+  // The 16x16 backdrop at half scale about its centre: canvas 4..11 on both axes.
+  assert.deepEqual(at(3, 8), [0, 0, 0]); assert.deepEqual(at(4, 11), [100, 100, 100]); assert.deepEqual(at(5, 5), [100, 100, 100]);
+  // The blue overlay sat in the top right quarter and is scaled with its offsets.
+  assert.deepEqual(at(8, 4), [0, 0, 200]); assert.deepEqual(at(11, 7), [0, 0, 200]); assert.deepEqual(at(7, 4), [100, 100, 100]);
+  // The green overlay hangs four pixels off the right edge: inside the backdrop it is drawn, outside it is cut off.
+  assert.deepEqual(at(10, 8), [0, 200, 0]); assert.deepEqual(at(11, 11), [0, 200, 0]); assert.deepEqual(at(12, 9), [0, 0, 0]);
+  // Without KEEP_TOGETHER there is no group to be masked by: the map under it is what it insets into.
+  const loose = render(scene(0), icons);
+  assert.deepEqual([...loose.rgba.slice((9 * 16 + 12) * 4, (9 * 16 + 12) * 4 + 3)], [0, 200, 0]);
+});
+
+test('maptext is written in its box when the dump carries the text', async () => {
+  const { renderIngame: render, maptextLines } = await import('../src/ingame-render.js');
+  assert.deepEqual(maptextLines("<span style='color:#ff8000;text-align:center'>A &amp; B<br>c</span>"), { lines: ['A & B', 'c'], color: [1, 128 / 255, 0], align: 'center', valign: 'top' });
+  const base = { icon: null, icon_state: '', dir: 2, layer: 3, plane: 0, pixel_x: 0, pixel_y: 0, pixel_w: 0, pixel_z: 0, color: null, alpha: 255, blend_mode: 0, appearance_flags: 0, invisibility: 0, overlays: [], underlays: [] };
+  const scene = extra => ({ region: [1, 1, 1, 1, 1], icon_size: 16, icons: [], plane_masters: [],
+    appearances: [{ ...base }, { ...base, maptext: 1, ...extra }], cells: [[1, 1, 1, 1, [[2, 0, 0, '/obj/label']], '/turf']] });
+  const out = render(scene({ maptext_text: "<span style='color:#ff0000'>L</span>", maptext_x: 2, maptext_y: 1, maptext_width: 12, maptext_height: 9 }), []);
+  const at = (x, y) => [...out.rgba.slice((y * 16 + x) * 4, (y * 16 + x) * 4 + 3)];
+  assert.deepEqual(out.diagnostics, [{ code: 'approximate', detail: 'maptext', count: 1 }]);
+  // The box is 12x9 with its bottom left corner 2,1 in: its top row is canvas row 6. L is a stem and a foot.
+  assert.deepEqual(at(2, 6), [255, 0, 0]); assert.deepEqual(at(3, 6), [0, 0, 0]); assert.deepEqual(at(6, 12), [255, 0, 0]); assert.deepEqual(at(2, 13), [0, 0, 0]);
+  assert.deepEqual(render(scene({}), []).diagnostics, [{ code: 'not-modelled', detail: 'maptext', count: 1 }]);
+});

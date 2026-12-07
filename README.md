@@ -218,8 +218,17 @@ node src/cli.js ingame --root . --dump gaia.json --out again.png --force   # re-
   then their blend mode), layers, south over north, underlays/self/overlays with
   inherited dir, colour, alpha, offsets and transform, blend modes, and `see_invisible`
   of a living player.
+- A transform moves the whole tree under it: an overlay's pixel offsets turn and scale with
+  its parent, about the parent's icon centre. A `KEEP_TOGETHER` appearance holding a
+  `BLEND_INSET_OVERLAY` entry is composed on its own surface, so the inset entries are masked
+  by what the group has drawn (a picture clipped to its backdrop); other `KEEP_TOGETHER`
+  groups are drawn sprite by sprite and counted as approximate.
+- Maptext is written when the dump carries it (`maptext_text` with `maptext_x`, `maptext_y`,
+  `maptext_width`, `maptext_height`): capitals in a built-in 5x7 face, the first colour the
+  markup names, `<br>` line breaks, `text-align` and `vertical-align`. Counted as approximate;
+  the client's font, sizes and outlines are not reproduced.
 - Not modelled, counted in the report: filters (including the client's ambient-occlusion
-  shadow), maptext, `vis_contents` on movables (turf `vis_contents` are drawn), animation past frame 1, `KEEP_TOGETHER` groups,
+  shadow), `vis_contents` on movables (turf `vis_contents` are drawn), animation past frame 1,
   `client.color` and screen objects on secondary maps.
 - A dump may carry `screen` (`[appearance, screen_loc]` pairs from `client.screen`) with `view`
   (client.view) and `center`: screen objects are placed by `screen_loc` (numbers, WEST/EAST/NORTH/
