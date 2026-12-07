@@ -28,7 +28,7 @@ const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon
   lint: --map FILE --dme FILE (--byond BIN | --tree FILE)   unknown types and undefined vars; exit 3 on problems
   icon: --dmi FILE   DMI size, states, dirs, frames and delays (no --map needed)
   render: --map FILE --dme FILE (--byond BIN | --tree FILE) --out FILE.png [--z N] [--x1 N --y1 N --x2 N --y2 N]
-          [--grid N] [--areas] [--show-invisible] [--see-invisible N] [--icon-size N] [--joins auto|civ13|none] [--heights hills|map|off] [--heights-file FILE] [--force]
+          [--grid N] [--areas] [--show-invisible] [--see-invisible N] [--see-through N [--see-through-alpha A] [--see-through-color #rrggbb]] [--icon-size N] [--joins auto|civ13|none] [--heights hills|map|off] [--heights-file FILE] [--force]
           static preview from authored source + type defaults (not a client screenshot); at most 128x128 tiles
           --joins: read-only neighbour joins (floor edges, channel junctions); auto picks them from the type tree
           --heights: terrain heights the map's metadata names (Civ13 hills): hills = the game's slope shading
@@ -68,7 +68,7 @@ const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon
           Stops after --minutes (default 30) or Ctrl+C; reports runtime errors with source lines and the proc profile
 Apart from ingame and playtest, nothing runs DM code or touches a server. Only render/diff/prefab/generators --out, edit --apply, resize --apply and edit --inverse-out write files.`;
 function options(args) {
-  const opts = Object.create(null), allowed = new Set(['root','map','dme','x','y','z','type','subtypes','limit','offset','byond','tree','dmi','out','x1','y1','x2','y2','grid','areas','show-invisible','icon-size','force','patch','apply','inverse-out','profile','time-of-day','save-dump','dump','before','git-ref','pad','layers','prefab','mode','roots','contract','port','minutes','profile-procs','follow','after','threshold','interval-ms','max-x','max-y','max-z','offset-x','offset-y','fill','base','data','joins','heights','heights-file','see-invisible']);
+  const opts = Object.create(null), allowed = new Set(['root','map','dme','x','y','z','type','subtypes','limit','offset','byond','tree','dmi','out','x1','y1','x2','y2','grid','areas','show-invisible','icon-size','force','patch','apply','inverse-out','profile','time-of-day','save-dump','dump','before','git-ref','pad','layers','prefab','mode','roots','contract','port','minutes','profile-procs','follow','after','threshold','interval-ms','max-x','max-y','max-z','offset-x','offset-y','fill','base','data','joins','heights','heights-file','see-invisible','see-through','see-through-alpha','see-through-color']);
   for (let i=0;i<args.length;i++) {
     const flag=args[i]; if (!flag.startsWith('--') || !allowed.has(flag.slice(2))) throw new Error(`Unknown option ${flag}`);
     const key=flag.slice(2); if (key in opts) throw new Error(`Duplicate option --${key}`);
@@ -120,7 +120,7 @@ try {
     if(!opts.out || !/\.png$/i.test(opts.out)) throw new Error('--out must name a .png file');
     let exists=false; try { exists=!!(await lstat(opts.out)); } catch {}
     if(exists && !opts.force) throw new Error(`${opts.out} exists; pass --force to overwrite`);
-    const region={z:integer(opts.z,'z',1),grid:integer(opts.grid,'grid',0),areas:!!opts.areas,showInvisible:!!opts['show-invisible'],seeInvisible:opts['see-invisible']!==undefined?integer(opts['see-invisible'],'see-invisible'):0};
+    const region={z:integer(opts.z,'z',1),grid:integer(opts.grid,'grid',0),areas:!!opts.areas,showInvisible:!!opts['show-invisible'],seeInvisible:opts['see-invisible']!==undefined?integer(opts['see-invisible'],'see-invisible'):0,seeThrough:opts['see-through']!==undefined?{upTo:integer(opts['see-through'],'see-through'),alpha:opts['see-through-alpha']!==undefined?integer(opts['see-through-alpha'],'see-through-alpha'):60,color:opts['see-through-color']??null}:null};
     for(const k of ['x1','y1','x2','y2']) if(opts[k]!==undefined) region[k]=integer(opts[k],k);
     if(opts['icon-size']!==undefined) { region.iconSize=integer(opts['icon-size'],'icon-size'); if(region.iconSize<1||region.iconSize>256) throw new Error('Invalid --icon-size'); }
     const joins=opts.joins??'auto'; if(!JOIN_PROFILE_NAMES.includes(joins)) throw new Error(`--joins must be one of ${JOIN_PROFILE_NAMES.join(', ')}`);

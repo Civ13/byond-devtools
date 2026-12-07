@@ -89,6 +89,11 @@ test('see_invisible draws atoms up to that invisibility, as a body with that sig
   assert.deepEqual(at(loft), [0, 0, 255, 255]);
   assert.deepEqual(loft.diagnostics.map(d => `${d.code} ${d.detail}`), ['invisible-skipped /obj/ghost']);
   assert.throws(() => renderRegion(map, { x1: 1, y1: 1, x2: 1, y2: 1, z: 1, iconSize: 2, appearance, icon, seeInvisible: -1 }), RangeError);
+  // see_through: the loft overhead drawn faintly over the room below; the ghost (60) stays hidden.
+  const below = renderRegion(map, { x1: 1, y1: 1, x2: 1, y2: 1, z: 1, iconSize: 2, appearance, icon, seeThrough: { upTo: 30, alpha: 51 } });
+  assert.deepEqual(at(below), [0, 204, 51, 255]);
+  assert.deepEqual(below.diagnostics.map(d => `${d.code} ${d.detail}`), ['invisible-skipped /obj/ghost']);
+  assert.throws(() => renderRegion(map, { x1: 1, y1: 1, x2: 1, y2: 1, z: 1, iconSize: 2, appearance, icon, seeInvisible: 30, seeThrough: { upTo: 30 } }), RangeError);
 });
 test('equal layers draw south rows over north rows and later stack entries over earlier ones', () => {
   const map = parseDmm('"a" = (/obj/one,/obj/two,/turf)\n"b" = (/obj/tall,/turf)\n(1,1,1) = {"\na\nb\n"}\n');

@@ -188,7 +188,7 @@ node src/cli.js render --root /path/to/Civ13 --dme civ13.dme --byond BIN \
   `missing-icon` draw a magenta/black placeholder, `missing-state` draws nothing (as in
   game), `invisible-skipped` (`--show-invisible` draws them all; `--see-invisible N` draws
   those with invisibility up to N, as a body with that `see_invisible` sees them: Civ13's
-  loft storeys use 30, so the default draws the room below and `--see-invisible 30` the loft), and `approximate-var` when a
+  loft storeys use 30, so the default draws the room below and `--see-invisible 30` the loft; `--see-through N` also draws those hidden atoms with invisibility up to N faintly, at `--see-through-alpha` (default 60) with an optional `--see-through-color #rrggbb` tint, so `--see-through 30 --see-through-color #8c98b4` shows the room below with the loft overhead as players there see it), and `approximate-var` when a
   render var is an expression the resolver cannot prove. `--areas` also draws area icons.
 
 ## In-game render
