@@ -390,10 +390,10 @@ node src/cli.js render ... --z 2 --show-invisible --out storeys.png   # the stor
   nothing does; a dense turf or wall cover lays a loft wall (wooden or stone) on a floor.
 - Cover stairs become loft stairs; a flight drawn on two levels is one flight, from the
   lower. The foot of a ladder or stairs between levels becomes a ladder between storeys; the
-  top end goes. Structures become fittings of their storey, items lie on its floor, decals on
+  top end goes. Structures and machines become fittings of their storey, items lie on its floor, decals on
   its boards, and landmarks (spawn points) come down to the surface tile. Each column keeps
   one roof, on the surface.
-- Everything else (machinery, mobs, structures that cannot be fittings) is listed in
+- Everything else (mobs, structures that cannot be fittings) is listed in
   `leftBehind` and goes with the levels when they are dropped; `stairsToNothing` lists
   flights whose top has no floor, and `unresolved` the type vars the tree could not read.
   Vars come from type defaults and authored overrides: `New()` changes are not seen.
