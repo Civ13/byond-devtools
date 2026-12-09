@@ -19,7 +19,7 @@ const DICT = [
   '"m" = (/mob/cat,/turf/floor/wood,/area/deck)',
   '"d" = (/obj/effect/landmark{name = "spawn"},/turf/floor/wood,/area/deck)',
   '"p" = (/obj/structure/wild/bush,/turf/floor/wood,/area/deck)',
-  '"u" = (/turf/floor/wood,/area/deck)',
+  '"u" = (/obj/machinery/washer{name = "washer"},/turf/floor/wood,/area/deck)',
 ].join('\n');
 const SRC = `${DICT}
 (1,1,1) = {"
@@ -43,7 +43,7 @@ const PARENTS = {
   '/area/out': '/area', '/area/house': '/area', '/area/deck': '/area',
   '/obj/covers/stairs': '/obj/covers', '/obj/structure/multiz/ladder': '/obj/structure/multiz', '/obj/structure/multiz': '/obj/structure',
   '/obj/structure/table': '/obj/structure', '/obj/structure/wild/bush': '/obj/structure/wild', '/obj/structure/wild': '/obj/structure',
-  '/obj/item/gun': '/obj/item', '/obj/roof': '/obj', '/obj/covers': '/obj', '/obj/structure': '/obj', '/obj/item': '/obj',
+  '/obj/item/gun': '/obj/item', '/obj/machinery/washer': '/obj/machinery', '/obj/machinery': '/obj', '/obj/roof': '/obj', '/obj/covers': '/obj', '/obj/structure': '/obj', '/obj/item': '/obj',
   '/obj/effect/landmark': '/obj/effect', '/obj/effect': '/obj', '/mob/cat': '/mob',
 };
 const VALUES = {
@@ -74,6 +74,8 @@ test('folds upper levels into storeys of the surface by the migration rules', ()
     '/obj/structure/table{dir = 4; storey_fitting = 1; invisibility = 30; layer = 9.15}',
     '/obj/item/gun{name = "rifle"; loft_item = 1; invisibility = 30; layer = 9.2}',
     "/obj/structure/loft/built/roof_top{icon = 'icons/floor.dmi'; icon_state = \"wood\"; storey = 2; hide_level = 31; invisibility = 31}",
+    // A machine is a fitting too, carried up with its storey.
+    '/obj/machinery/washer{name = "washer"; storey_fitting = 2; invisibility = 31; layer = 9.15}',
     '/turf/floor/wood', '/area/house']);
   // Dense turfs become loft walls on a floor: wooden or stone by the turf.
   assert.deepEqual(stack(m, 1, 3).slice(0, 2), ['/obj/structure/loft/built', "/obj/structure/loft/wall/built{icon = 'icons/walls.dmi'; icon_state = \"wood\"}"]);
@@ -86,7 +88,7 @@ test('folds upper levels into storeys of the surface by the migration rules', ()
   assert.equal(stack(m, 1, 1)[0], '/obj/roof');
   assert.equal(stack(m, 3, 1)[1], '/obj/effect/landmark{name = "spawn"}');
   const r = plan.report;
-  assert.deepEqual([r.floors, r.rooftops, r.walls, r.ladders, r.fittings, r.items, r.landmarks, r.surfaceWays, r.roofs], [2, 7, 2, 0, 2, 2, 1, 2, 1]);
+  assert.deepEqual([r.floors, r.rooftops, r.walls, r.ladders, r.fittings, r.items, r.landmarks, r.surfaceWays, r.roofs], [2, 7, 2, 0, 3, 2, 1, 2, 1]);
   assert.deepEqual(r.leftBehind.map(l => [l.x, l.y, l.z, l.atom, l.why]), [[1, 2, 2, '/mob/cat', 'not moved'], [1, 3, 3, '/obj/structure/wild/bush', 'not a fitting']]);
   assert.deepEqual(r.stairsToNothing, []);
   // The folded map then drops the upper levels.

@@ -14,7 +14,7 @@
  *     loft stairs (/obj/structure/loft_stairs/built) from s to s + 1 facing the same way;
  *   - the lower end of a ladder or stairs between levels (istop FALSE) becomes a ladder to the
  *     storey over it (/obj/structure/loft_stairs/upper_ladder) in its look; the upper end goes;
- *   - another structure becomes a fitting of storey s, an item lies on storey s's floor, a
+ *   - another structure or a machine becomes a fitting of storey s, an item lies on storey s's floor, a
  *     decal lies on its boards, a landmark (a spawn point) comes down to the surface tile;
  *   - roofs fold into one roof on the surface tile (the highest kind), people and other
  *     movables are not moved and are listed in the report as left behind with their level.
@@ -44,6 +44,7 @@ export const STOREY_PROFILES = Object.freeze({
     multiz: '/obj/structure/multiz',
     roof: '/obj/roof',
     structure: '/obj/structure',
+    machinery: '/obj/machinery',
     item: '/obj/item',
     decal: '/obj/effect/decal',
     landmark: '/obj/effect/landmark',
@@ -221,7 +222,7 @@ export function planStoreys(map, { surface, levels, facts, profile = 'civ13', ba
           report.landmarks++;
           continue;
         }
-        if (isA(p, P.structure) && !anyA(p, P.notFittings)) {
+        if ((isA(p, P.structure) || (P.machinery && isA(p, P.machinery))) && !anyA(p, P.notFittings)) {
           const pairs = [...overridesOf(r), ...fitting(s)];
           if (truthy(r, 'opacity')) pairs.push(['opacity', 0]);
           added.push(atom(p, pairs));
