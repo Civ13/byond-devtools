@@ -19,8 +19,9 @@ import { recordIngame, PROFILES, validateDump, loadDumpIcons } from './ingame.js
 import { renderIngame } from './ingame-render.js';
 import { encodePng, encodeApng } from './png.js';
 import { diffIcons } from './icon-diff.js';
+import { planStoreys, STOREY_PROFILES } from './storeys.js';
 import { writeFile, lstat, readFile } from 'node:fs/promises';
-const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon|render|ingame|edit|resize|diff|prefab-extract|prefab-place|generators|check|compile|playtest|icon-diff> --root DIR --map FILE [--dme FILE]
+const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon|render|ingame|edit|resize|diff|prefab-extract|prefab-place|generators|check|compile|playtest|icon-diff|storeys> --root DIR --map FILE [--dme FILE]
   cell: --x N --y N --z N
   find: --type /path [--subtypes] [--limit N] [--offset N]
   project: --dme FILE (no --map needed)
@@ -59,6 +60,11 @@ const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon
   check: --map FILE --contract FILE.json [--dme FILE (--byond BIN | --tree FILE)]
           spatial contract: require/forbid/area counts, reachable/unreachable routes, enclosed rooms; exit 3 on failure
           (edit --contract refuses --apply when the edited map would fail it)
+  storeys: --map FILE --dme FILE (--byond BIN | --tree FILE) --surface Z [--levels Z,Z...] [--profile civ13] --out PATCH.json
+          folds the upper building levels (default: every level over --surface) into storeys of the surface, by the
+          game's migration rules (loft floors, rooftops, walls, stairs, ladders, fittings, items, one roof per tile);
+          writes an edit patch (never overwritten) and prints the report and the resize that drops the levels;
+          preview with diff --patch, apply with edit --apply then resize --max-z
   icon-diff: --before FILE.dmi|none --after FILE.dmi|none [--out FILE.png] [--threshold N] [--force]   (no --root needed)
           state-by-state DMI comparison: added, removed and changed states (size, dirs, frames, delays,
           pixels); --out draws one row per changed state: before | after | heatmap
@@ -66,9 +72,9 @@ const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon
   playtest: --dme FILE --byond BIN [--map FILE] [--port N] [--minutes N] [--profile-procs] [--follow]
           RUNS THE GAME for you to join with Dream Seeker: temp folder, -safe, 127.0.0.1 only, no saves.
           Stops after --minutes (default 30) or Ctrl+C; reports runtime errors with source lines and the proc profile
-Apart from ingame and playtest, nothing runs DM code or touches a server. Only render/diff/prefab/generators --out, edit --apply, resize --apply and edit --inverse-out write files.`;
+Apart from ingame and playtest, nothing runs DM code or touches a server. Only render/diff/prefab/generators/storeys --out, edit --apply, resize --apply and edit --inverse-out write files.`;
 function options(args) {
-  const opts = Object.create(null), allowed = new Set(['root','map','dme','x','y','z','type','subtypes','limit','offset','byond','tree','dmi','out','x1','y1','x2','y2','grid','areas','show-invisible','icon-size','force','patch','apply','inverse-out','profile','time-of-day','save-dump','dump','before','git-ref','pad','layers','prefab','mode','roots','contract','port','minutes','profile-procs','follow','after','threshold','interval-ms','max-x','max-y','max-z','offset-x','offset-y','fill','base','data','joins','heights','heights-file']);
+  const opts = Object.create(null), allowed = new Set(['root','map','dme','x','y','z','type','subtypes','limit','offset','byond','tree','dmi','out','x1','y1','x2','y2','grid','areas','show-invisible','icon-size','force','patch','apply','inverse-out','profile','time-of-day','save-dump','dump','before','git-ref','pad','layers','prefab','mode','roots','contract','port','minutes','profile-procs','follow','after','threshold','interval-ms','max-x','max-y','max-z','offset-x','offset-y','fill','base','data','joins','heights','heights-file','surface','levels']);
   for (let i=0;i<args.length;i++) {
     const flag=args[i]; if (!flag.startsWith('--') || !allowed.has(flag.slice(2))) throw new Error(`Unknown option ${flag}`);
     const key=flag.slice(2); if (key in opts) throw new Error(`Duplicate option --${key}`);
@@ -95,7 +101,7 @@ async function contractChecker(opts, dme) {
 try {
   const [command,...args]=process.argv.slice(2);
   if(!command || command==='--help') { console.log(usage); process.exit(0); }
-  if(!['summary','cell','find','project','types','lint','icon','render','ingame','edit','diff','prefab-extract','prefab-place','generators','check','compile','playtest','icon-diff','resize'].includes(command)) throw new Error('Unknown command');
+  if(!['summary','cell','find','project','types','lint','icon','render','ingame','edit','diff','prefab-extract','prefab-place','generators','check','compile','playtest','icon-diff','resize','storeys'].includes(command)) throw new Error('Unknown command');
   const opts=options(args);
   if(command==='icon-diff') {
     if(!opts.before || !opts.after) throw new Error('--before and --after are required (a .dmi path or none)');
@@ -255,6 +261,34 @@ try {
     }
     result={schemaVersion:1,provenance:{map:opts.map,sha256:input.sha256,dme:renderer.project.dme,truthLayer:'authored-source+native-type-tree',profile},data:{...found,image,
       limitations:['Spawn targets are read from var source text, not by running the generator; whether its code uses that var is not proven.','Generators made at runtime by other code (events, map metadata, ecology) are not listed.']}};
+  }
+  else if(command==='storeys') {
+    if(!opts.map) throw new Error('--map is required'); if(!dme) throw new Error('--dme is required');
+    if(!opts.out || !/\.json$/i.test(opts.out)) throw new Error('--out must name a .json file');
+    let exists=false; try { exists=!!(await lstat(opts.out)); } catch {} if(exists) throw new Error(`${opts.out} exists`);
+    const profile=opts.profile??'civ13'; if(!STOREY_PROFILES[profile]) throw new Error(`--profile must be one of ${Object.keys(STOREY_PROFILES).join(', ')}`);
+    const surface=integer(opts.surface,'surface');
+    const levels=opts.levels!==undefined?String(opts.levels).split(',').map(v=>integer(v.trim(),'levels')):undefined;
+    const renderer=await loadRenderer({root:opts.root,dme:opts.dme,binDir:opts.byond,treeFile:opts.tree});
+    const {tree,defines}=renderer, sourceLine=renderer.project.sourceLine, unresolved=new Set();
+    const value=(p,name)=>{
+      if(!tree.has(p)) { unresolved.add(`${p} (unknown type)`); return null; }
+      const r=resolveVar(tree.lookupVar(p,name),sourceLine,defines);
+      if(r.status==='literal') return r.raw;
+      if(r.status==='define') return define(r.raw);
+      if(r.status==='folded') return String(r.value);
+      if(r.status!=='unset') unresolved.add(`${p}.${name}`);
+      return null;
+    };
+    const isA=(p,b)=>{ if(!tree.has(p)) { unresolved.add(`${p} (unknown type)`); return false; } return tree.isA(p,b); };
+    const input=await readProjectFile(opts.root,opts.map), map=parseDmm(input.text.replace(/^\uFEFF/,''));
+    const define=name=>{ const body=defines.get(name); return typeof body==='string'?body.trim().replace(/^\((.*)\)$/,'$1'):null; };
+    const plan=planStoreys(map,{surface,levels,profile,facts:{isA,value,define},base:input.sha256});
+    await writeFile(opts.out,JSON.stringify(plan.patch,null,1)+'\n',{flag:'wx'});
+    result={schemaVersion:1,provenance:{map:opts.map,sha256:input.sha256,dme:renderer.project.dme,truthLayer:'authored-source+native-type-tree',profile},data:{out:opts.out,resize:plan.resize,...plan.report,
+      unresolved:[...unresolved].sort().slice(0,100),unresolvedCount:unresolved.size,
+      next:[`diff --map ${opts.map} --patch ${opts.out}`,`edit --map ${opts.map} --patch ${opts.out} --apply`,`resize --map ${opts.map} --max-z ${plan.resize.maxZ} --apply`],
+      limitations:['Vars are read from type defaults and authored overrides; New()/Initialize() changes are not seen.','People, animals and anything listed in leftBehind stay on the upper levels and go with them when the levels are dropped.','Stairs keep their facing; stairsToNothing lists flights whose top has no floor.']}};
   }
   else if(command==='check') {
     if(!opts.map) throw new Error('--map is required'); if(!opts.contract) throw new Error('--contract is required');

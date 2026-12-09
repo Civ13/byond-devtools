@@ -367,6 +367,37 @@ node src/cli.js edit --root R --map maps/b.dmm --patch patch.json --apply --inve
   when it came from another project. Rotation is not offered: `dir` values would need
   per-type knowledge to turn correctly.
 
+## Storeys from levels
+
+`storeys` folds a map's upper building levels into storeys of its surface level, for games
+that build upper floors on the surface itself (profile `civ13`: Civ13's loft storeys). It
+uses the rules of Civ13's in-game save migration on the authored map text, and writes an
+ordinary `edit` patch for the surface plus the `resize` that drops the folded levels, so the
+result gets the same base-hash and stale-stack checks and can be previewed first:
+
+```sh
+node src/cli.js storeys --root R --map maps/1969/waco.dmm --dme civ13.dme --byond BIN --surface 2 --out storeys.json
+node src/cli.js diff --root R --map maps/1969/waco.dmm --patch storeys.json --dme civ13.dme --byond BIN --out preview.png
+node src/cli.js edit --root R --map maps/1969/waco.dmm --patch storeys.json --apply --inverse-out undo.json
+node src/cli.js resize --root R --map maps/1969/waco.dmm --max-z 2 --apply
+node src/cli.js render ... --z 2 --show-invisible --out storeys.png   # the storeys drawn over the ground
+```
+
+- Level `surface + n` becomes storey `n`. `--levels` must be the levels straight above the
+  surface, up to the top of the map, so that they can be dropped (at most 5 storeys).
+- A floor turf or floor cover up there lays a loft floor where something roofs it over (a
+  roof on that level, a floor on the level above, or an indoor area) and a rooftop where
+  nothing does; a dense turf or wall cover lays a loft wall (wooden or stone) on a floor.
+- Cover stairs become loft stairs; a flight drawn on two levels is one flight, from the
+  lower. The foot of a ladder or stairs between levels becomes a ladder between storeys; the
+  top end goes. Structures become fittings of their storey, items lie on its floor, decals on
+  its boards, and landmarks (spawn points) come down to the surface tile. Each column keeps
+  one roof, on the surface.
+- Everything else (machinery, mobs, structures that cannot be fittings) is listed in
+  `leftBehind` and goes with the levels when they are dropped; `stairsToNothing` lists
+  flights whose top has no floor, and `unresolved` the type vars the tree could not read.
+  Vars come from type defaults and authored overrides: `New()` changes are not seen.
+
 ## Generators
 
 `generators` lists the map atoms that make other content when the world starts: spawners,
