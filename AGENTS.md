@@ -11,7 +11,7 @@
   (temp folder, -safe, 127.0.0.1, no saves), and only when the user asked for an in-game render or a playtest. Native BYOND runs are limited to `src/native.js` stub projects
   (generated types, `-safe`, temp directory); they never run game code. `DreamMaker -o`
   for the type tree runs from a temp probe so nothing is written into the project.
-- The other file writes are `render --out`, `diff --out`, `prefab-* --out` (JSON, never overwritten) and `edit --inverse-out` (one PNG, no overwrite without `--force`).
+- The other file writes are `render --out`, `diff --out`, `prefab-* --out` and `storeys --out` (JSON, never overwritten) and `edit --inverse-out` (one PNG, no overwrite without `--force`).
   Prefabs place through an edit patch, never by writing the map.
   The renderer core (`src/render.js`) stays pure; file access lives in `src/render-project.js`.
 - The MCP server (`src/mcp.js`) is read-only unless started with `--allow-write`; its only
