@@ -85,8 +85,6 @@ export const STOREY_PROFILES = Object.freeze({
     machinery: '/obj/machinery',
     item: '/obj/item',
     effect: '/obj/effect',
-    // Never fittings: pieces of a storey and ways between levels.
-    notFittings: ['/obj/structure/storey', '/obj/structure/stairs', '/obj/structure/ladder'],
     maxUp: 8,
     maxDown: 32,
   }),
@@ -299,8 +297,9 @@ export function planStoreys(map, { surface, levels, below, facts, profile = 'civ
  *   - level stairs (P.levelStairs) climb from their storey to the next one up, facing the
  *     same way; a level ladder with another ladder on the tile above is the foot of a
  *     storey ladder to that storey, and a ladder with one under it is a top end and goes;
- *   - structures, machines, items, effects and landmarks keep their storey as `storey_fitting`;
- *   - people and animals, fluids, and areas of folded levels are reported, not carried.
+ *   - every other movable (structures, machines, items, effects, landmarks, mobs) keeps its
+ *     storey in its own `storey` var;
+ *   - fluids and the areas of folded levels are reported, not carried.
  * Pieces carry `storey`. The resize keeps only the surface, moved to level 1.
  */
 function planRockStoreys(map, { surface, levels, below, facts, P, base }) {
@@ -335,7 +334,7 @@ function planRockStoreys(map, { surface, levels, below, facts, P, base }) {
   const ladderAt = (x, y, z) => z >= 1 && z <= maxZ && cellAtoms(x, y, z).some(r => isA(pathOf(r), P.levelLadder));
 
   const report = { surface, levels: above, below: under, storeys: above.length, rockStoreys: under.length,
-    floors: 0, walls: 0, dug: 0, shafts: 0, edges: 0, stairs: 0, ladders: 0, ladderTops: 0, fittings: 0, items: 0, effects: 0,
+    floors: 0, walls: 0, dug: 0, shafts: 0, edges: 0, stairs: 0, ladders: 0, ladderTops: 0, fittings: 0, items: 0, effects: 0, mobs: 0,
     unsupported: [], unsupportedCount: 0, leftBehind: [], leftBehindCount: 0, areasDropped: {} };
   const left = (z, x, y, raw, why) => { if (report.leftBehind.length < 500) report.leftBehind.push({ x, y, z, atom: raw.trim(), why }); report.leftBehindCount++; };
   const unsupported = (z, x, y, raw) => { if (report.unsupported.length < 500) report.unsupported.push({ x, y, z, atom: raw.trim() }); report.unsupportedCount++; };
@@ -352,10 +351,13 @@ function planRockStoreys(map, { surface, levels, below, facts, P, base }) {
         else if (ladderAt(x, y, z - 1)) report.ladderTops++;
         else left(z, x, y, r, 'ladder to nothing');
       } else if (s === 0) out.push(r);
-      else if (isA(p, P.item)) { out.push(atom(p, [...overridesOf(r), ['storey_fitting', s]])); report.items++; }
-      else if (isA(p, P.effect)) { out.push(atom(p, [...overridesOf(r), ['storey_fitting', s]])); report.effects++; }
-      else if ((isA(p, P.structure) || isA(p, P.machinery)) && !anyA(p, P.notFittings)) { out.push(atom(p, [...overridesOf(r), ['storey_fitting', s]])); report.fittings++; }
-      else left(z, x, y, r, isA(p, P.structure) ? 'not a fitting' : 'not moved');
+      else {
+        out.push(atom(p, [...overridesOf(r), ['storey', s]]));
+        if (isA(p, P.item)) report.items++;
+        else if (isA(p, P.effect)) report.effects++;
+        else if (isA(p, P.structure) || isA(p, P.machinery)) report.fittings++;
+        else report.mobs++;
+      }
     }
   };
 

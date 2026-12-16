@@ -416,9 +416,9 @@ node src/cli.js resize ... --max-z 1 --offset-z -5 --apply
 - The map's edge (`/turf/closed/indestructible`) lays nothing on any level.
 - Level stairs become `/obj/structure/storey/stairs` from their storey to the next; a level
   ladder with a ladder above becomes `/obj/structure/storey/ladder`, the top end goes.
-- Structures, machines, items, effects and landmarks keep their storey as `storey_fitting`.
-  Mobs (`leftBehind`), lava, water and chasms (`unsupported`) and the folded levels' areas
-  (`areasDropped`) are reported, not carried. Pieces carry `storey`.
+- Every other movable (structures, machines, items, effects, landmarks, mobs) keeps its
+  storey in its own `storey` var, as pieces do. Lava, water and chasms (`unsupported`) and
+  the folded levels' areas (`areasDropped`) are reported, not carried.
 
 ## Generators
 

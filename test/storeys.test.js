@@ -203,12 +203,13 @@ test('ps13 folds cave levels into rock storeys and sky into storeys, keeping onl
   assert.deepEqual(stack(m, 1, 1, 3), [
     "/obj/structure/storey/dug{icon = 'icons/rock.dmi'; icon_state = \"rock\"; storey = -2}",
     "/obj/structure/storey/dug{icon = 'icons/rock.dmi'; icon_state = \"rock\"; storey = -1}",
-    '/obj/structure/table{storey_fitting = -1}',
-    '/obj/item/ingot{amount = 2; storey_fitting = -1}',
+    '/obj/structure/table{storey = -1}',
+    '/obj/item/ingot{amount = 2; storey = -1}',
     '/turf/open/floor/dirt/grass', '/area/surface']);
   // A built wall in a cave is a dug cell with a wall; stairs climb to the storey above.
   assert.deepEqual(stack(m, 2, 1, 3), [
     "/obj/structure/storey/dug{icon = 'icons/rock.dmi'; icon_state = \"rock\"; storey = -2}",
+    '/mob/living/cat{storey = -2}',
     "/obj/structure/storey/dug{storey = -1}",
     "/obj/structure/storey/wall{icon = 'icons/wall.dmi'; icon_state = \"stone\"; storey = -1}",
     "/obj/structure/storey/floor{icon = 'icons/wood.dmi'; icon_state = \"wood\"; storey = 1}",
@@ -226,7 +227,9 @@ test('ps13 folds cave levels into rock storeys and sky into storeys, keeping onl
   const r = plan.report;
   assert.equal(r.edges, 1);
   assert.deepEqual([r.dug, r.walls, r.floors, r.stairs, r.ladders, r.ladderTops, r.fittings, r.items], [7, 2, 2, 1, 2, 1, 1, 1]);
-  assert.deepEqual(r.leftBehind.map(l => [l.x, l.y, l.z, l.atom]), [[2, 1, 1, '/mob/living/cat']]);
+  assert.equal(r.mobs, 1);
+  assert.equal(stack(m, 2, 1, 3)[1], '/mob/living/cat{storey = -2}');
+  assert.equal(r.leftBehindCount, 0);
   assert.deepEqual(r.unsupported.map(u => [u.x, u.y, u.z, u.atom]), [[3, 2, 1, '/turf/open/lava']]);
   assert.equal(r.areasDropped['/area/cavesgen'], 5);
   // Dropping the folded levels leaves the surface as level 1.
