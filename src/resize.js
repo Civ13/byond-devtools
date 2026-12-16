@@ -33,7 +33,7 @@ export function planResize(source, spec) {
   }
   const offsetX = spec?.offsetX ?? 0, offsetY = spec?.offsetY ?? 0, offsetZ = spec?.offsetZ ?? 0;
   for (const [k, v] of [['offsetX', offsetX], ['offsetY', offsetY], ['offsetZ', offsetZ]]) if (!Number.isSafeInteger(v) || Math.abs(v) > LIMIT) throw new EditError(`${k} must be a whole number from -${LIMIT} to ${LIMIT}`);
-  if (size.maxX * size.maxY * size.maxZ > 2_000_000) throw new EditError('The resized map would have more than 2,000,000 tiles');
+  if (size.maxX * size.maxY * size.maxZ > 4_000_000) throw new EditError('The resized map would have more than 4,000,000 tiles');
   const eol = /\r\n/.test(source) ? '\r\n' : '\n';
   const style = { tgm: map.definitions.some(d => /\n/.test(source.slice(d.span.start, d.span.end))), eol };
   const width = map.keyWidth;
