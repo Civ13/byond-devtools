@@ -134,3 +134,119 @@ test('refuses levels it cannot drop and missing facts', () => {
   assert.throws(() => planStoreys(map, { surface: 1, levels: [3], facts: facts() }), /straight above/);
   assert.throws(() => planStoreys(map, { surface: 1, facts: facts(), profile: 'nope' }), /Unknown profile/);
 });
+
+// Pocket Stronghold: two cave levels (z1, z2), the surface (z3) and a sky level (z4).
+const PS_DICT = [
+  '"r" = (/turf/open/genturf,/area/cavesgen)',
+  '"k" = (/turf/closed/mineral/stone,/area/cavesgen)',
+  '"f" = (/turf/open/floor/rock,/area/fortress)',
+  '"w" = (/turf/closed/wall/stone,/area/fortress)',
+  '"o" = (/turf/open/openspace,/area/surface)',
+  '"L" = (/obj/structure/ladder,/turf/open/floor/rock,/area/fortress)',
+  '"S" = (/obj/structure/stairs{dir = 1},/turf/open/floor/rock,/area/fortress)',
+  '"t" = (/obj/structure/table,/obj/item/ingot{amount = 2},/turf/open/floor/rock,/area/fortress)',
+  '"c" = (/mob/living/cat,/turf/open/floor/rock,/area/fortress)',
+  '"v" = (/turf/open/lava,/area/cavesgen)',
+  '"g" = (/turf/open/floor/dirt/grass,/area/surface)',
+  '"G" = (/obj/structure/ladder,/turf/open/floor/dirt/grass,/area/surface)',
+  '"x" = (/turf/closed/indestructible/black,/area/surface)',
+  '"m" = (/turf/closed/mineral/stone,/area/surface)',
+  '"F" = (/turf/open/floor/wooden,/area/surface)',
+].join('\n');
+const PS_SRC = `${PS_DICT}
+(1,1,1) = {"
+rLv
+fcr
+"}
+(1,1,2) = {"
+rLk
+twS
+"}
+(1,1,3) = {"
+gGg
+ggx
+"}
+(1,1,4) = {"
+omo
+oFx
+"}
+`;
+const PS_PARENTS = {
+  '/turf/open/genturf': '/turf/open', '/turf/open/floor/rock': '/turf/open/floor', '/turf/open/floor/dirt/grass': '/turf/open/floor', '/turf/open/floor/wooden': '/turf/open/floor',
+  '/turf/open/floor': '/turf/open', '/turf/open/openspace': '/turf/open', '/turf/open/lava': '/turf/open', '/turf/open': '/turf',
+  '/turf/closed/mineral/stone': '/turf/closed/mineral', '/turf/closed/mineral': '/turf/closed', '/turf/closed/wall/stone': '/turf/closed/wall', '/turf/closed/wall': '/turf/closed',
+  '/turf/closed/indestructible/black': '/turf/closed/indestructible', '/turf/closed/indestructible': '/turf/closed', '/turf/closed': '/turf',
+  '/area/cavesgen': '/area', '/area/fortress': '/area', '/area/surface': '/area',
+  '/obj/structure/ladder': '/obj/structure', '/obj/structure/stairs': '/obj/structure', '/obj/structure/table': '/obj/structure', '/obj/structure': '/obj',
+  '/obj/item/ingot': '/obj/item', '/obj/item': '/obj', '/mob/living/cat': '/mob/living', '/mob/living': '/mob',
+};
+const PS_VALUES = {
+  '/turf/closed': { density: 'TRUE' },
+  '/turf/open/floor/rock': { icon: "'icons/rock.dmi'", icon_state: '"rock"' },
+  '/turf/open/floor/wooden': { icon: "'icons/wood.dmi'", icon_state: '"wood"' },
+  '/turf/closed/wall/stone': { icon: "'icons/wall.dmi'", icon_state: '"stone"' },
+  '/turf/closed/mineral/stone': { icon: "'icons/mineral.dmi'", icon_state: '"rock"' },
+  '/obj/structure/ladder': { icon: "'icons/ladder.dmi'", icon_state: '"ladder"' },
+};
+const psFacts = {
+  isA(p, base) { for (let t = p; t; t = PS_PARENTS[t]) if (t === base) return true; return false; },
+  value(p, name) { for (let t = p; t; t = PS_PARENTS[t]) if (PS_VALUES[t]?.[name] !== undefined) return PS_VALUES[t][name]; return null; },
+};
+
+test('ps13 folds cave levels into rock storeys and sky into storeys, keeping only the surface', () => {
+  const plan = planStoreys(parseDmm(PS_SRC), { surface: 3, profile: 'ps13', facts: psFacts });
+  assert.deepEqual(plan.resize, { maxZ: 1, offsetZ: -2 });
+  const m = after(PS_SRC, plan.patch);
+  // Undug rock lays nothing: a column of rock under grass stays plain grass.
+  assert.deepEqual(stack(m, 1, 2, 3), ['/turf/open/floor/dirt/grass', '/area/surface']);
+  // Dug cells keep their floor look; the deeper storey first; things keep their storey.
+  assert.deepEqual(stack(m, 1, 1, 3), [
+    "/obj/structure/storey/dug{icon = 'icons/rock.dmi'; icon_state = \"rock\"; storey = -2}",
+    "/obj/structure/storey/dug{icon = 'icons/rock.dmi'; icon_state = \"rock\"; storey = -1}",
+    '/obj/structure/table{storey_fitting = -1}',
+    '/obj/item/ingot{amount = 2; storey_fitting = -1}',
+    '/turf/open/floor/dirt/grass', '/area/surface']);
+  // A built wall in a cave is a dug cell with a wall; stairs climb to the storey above.
+  assert.deepEqual(stack(m, 2, 1, 3), [
+    "/obj/structure/storey/dug{icon = 'icons/rock.dmi'; icon_state = \"rock\"; storey = -2}",
+    "/obj/structure/storey/dug{storey = -1}",
+    "/obj/structure/storey/wall{icon = 'icons/wall.dmi'; icon_state = \"stone\"; storey = -1}",
+    "/obj/structure/storey/floor{icon = 'icons/wood.dmi'; icon_state = \"wood\"; storey = 1}",
+    '/turf/open/floor/dirt/grass', '/area/surface']);
+  assert.equal(stack(m, 3, 1, 3)[1], '/obj/structure/storey/stairs{dir = 1; from_storey = -1; storey = 0}');
+  // A ladder through three levels: two storey ladders, the surface one is the top end.
+  assert.deepEqual(stack(m, 2, 2, 3), [
+    "/obj/structure/storey/dug{icon = 'icons/rock.dmi'; icon_state = \"rock\"; storey = -2}",
+    "/obj/structure/storey/ladder{icon = 'icons/ladder.dmi'; icon_state = \"ladder\"; from_storey = -2; storey = -1}",
+    "/obj/structure/storey/dug{icon = 'icons/rock.dmi'; icon_state = \"rock\"; storey = -1}",
+    "/obj/structure/storey/ladder{icon = 'icons/ladder.dmi'; icon_state = \"ladder\"; from_storey = -1; storey = 0}",
+    "/obj/structure/storey/floor{storey = 1}",
+    "/obj/structure/storey/wall{icon = 'icons/mineral.dmi'; icon_state = \"rock\"; natural = 1; storey = 1}",
+    '/turf/open/floor/dirt/grass', '/area/surface']);
+  const r = plan.report;
+  assert.equal(r.edges, 1);
+  assert.deepEqual([r.dug, r.walls, r.floors, r.stairs, r.ladders, r.ladderTops, r.fittings, r.items], [7, 2, 2, 1, 2, 1, 1, 1]);
+  assert.deepEqual(r.leftBehind.map(l => [l.x, l.y, l.z, l.atom]), [[2, 1, 1, '/mob/living/cat']]);
+  assert.deepEqual(r.unsupported.map(u => [u.x, u.y, u.z, u.atom]), [[3, 2, 1, '/turf/open/lava']]);
+  assert.equal(r.areasDropped['/area/cavesgen'], 5);
+  // Dropping the folded levels leaves the surface as level 1.
+  const flat = parseDmm(planResize(planEdit(PS_SRC, plan.patch).text, plan.resize).text);
+  assert.equal(flat.world.maxZ, 1);
+  assert.equal(flat.inspectCell(3, 1, 1).atoms.at(-2).raw.trim(), '/turf/closed/indestructible/black');
+});
+
+test('ps13 refuses partial folds; civ13 refuses levels below', () => {
+  const map = parseDmm(PS_SRC);
+  assert.throws(() => planStoreys(map, { surface: 3, below: [2], profile: 'ps13', facts: psFacts }), /bottom of the map/);
+  assert.throws(() => planStoreys(map, { surface: 3, below: [1], profile: 'ps13', facts: psFacts }), /straight under/);
+  assert.throws(() => planStoreys(map, { surface: 1, below: [1], facts: psFacts }), /does not fold levels under/);
+});
+
+test('resize offsetZ drops the lowest levels', () => {
+  const r = planResize(PS_SRC, { maxZ: 2, offsetZ: -2 });
+  const m = parseDmm(r.text);
+  assert.equal(m.world.maxZ, 2);
+  assert.equal(m.inspectCell(1, 1, 1).atoms[0].raw.trim(), '/turf/open/floor/dirt/grass');
+  assert.deepEqual(r.offset, { x: 0, y: 0, z: -2 });
+  assert.equal(r.croppedCells, 12);
+});

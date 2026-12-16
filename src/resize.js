@@ -11,7 +11,8 @@
  * When every key of the map's width is taken, the keys are widened by one character first
  * (widenedKeys in the result).
  *
- * Spec: {maxX, maxY, maxZ, fill: [atom, ...], offsetX?, offsetY?}
+ * Spec: {maxX, maxY, maxZ, fill: [atom, ...], offsetX?, offsetY?, offsetZ?}
+ * A negative offsetZ drops the lowest levels (their cells are cropped) and moves the rest down.
  */
 import { parseDmm } from './dmm.js';
 import { EditError, canonicalAtom, compactStack, formatDefinition, keyToNum, numToKey, maxKeys, widenKeys } from './edit.js';
@@ -30,8 +31,8 @@ export function planResize(source, spec) {
     if (!Number.isSafeInteger(v) || v < 1 || v > LIMIT) throw new EditError(`${k} must be a whole number from 1 to ${LIMIT}`);
     size[k] = v;
   }
-  const offsetX = spec?.offsetX ?? 0, offsetY = spec?.offsetY ?? 0;
-  for (const [k, v] of [['offsetX', offsetX], ['offsetY', offsetY]]) if (!Number.isSafeInteger(v) || Math.abs(v) > LIMIT) throw new EditError(`${k} must be a whole number from -${LIMIT} to ${LIMIT}`);
+  const offsetX = spec?.offsetX ?? 0, offsetY = spec?.offsetY ?? 0, offsetZ = spec?.offsetZ ?? 0;
+  for (const [k, v] of [['offsetX', offsetX], ['offsetY', offsetY], ['offsetZ', offsetZ]]) if (!Number.isSafeInteger(v) || Math.abs(v) > LIMIT) throw new EditError(`${k} must be a whole number from -${LIMIT} to ${LIMIT}`);
   if (size.maxX * size.maxY * size.maxZ > 2_000_000) throw new EditError('The resized map would have more than 2,000,000 tiles');
   const eol = /\r\n/.test(source) ? '\r\n' : '\n';
   const style = { tgm: map.definitions.some(d => /\n/.test(source.slice(d.span.start, d.span.end))), eol };
@@ -40,9 +41,9 @@ export function planResize(source, spec) {
   // Old cells by their new coordinates.
   const moved = new Map(); let cropped = 0;
   for (const c of map.cells()) {
-    const x = c.x + offsetX, y = c.y + offsetY;
-    if (x < 1 || y < 1 || x > size.maxX || y > size.maxY || c.z > size.maxZ) { cropped++; continue; }
-    moved.set(`${x},${y},${c.z}`, c.key);
+    const x = c.x + offsetX, y = c.y + offsetY, z = c.z + offsetZ;
+    if (x < 1 || y < 1 || z < 1 || x > size.maxX || y > size.maxY || z > size.maxZ) { cropped++; continue; }
+    moved.set(`${x},${y},${z}`, c.key);
   }
   const cellsAfter = size.maxX * size.maxY * size.maxZ;
   const needsFill = moved.size < cellsAfter;
@@ -124,7 +125,7 @@ export function planResize(source, spec) {
   if (cells !== cellsAfter || kept !== moved.size) throw new EditError('Verification failed: cell count changed');
   const orphanedKeys = map.definitions.map(d => d.key).filter(k => !usedKeys.has(k)).sort();
   return {
-    text, before: { ...map.world, cells: map.cellCount }, after: { ...size, cells: cellsAfter }, offset: { x: offsetX, y: offsetY },
+    text, before: { ...map.world, cells: map.cellCount }, after: { ...size, cells: cellsAfter }, offset: { x: offsetX, y: offsetY, z: offsetZ },
     keptCells: kept, filledCells: cellsAfter - kept, croppedCells: cropped, fillKey,
     newKeys: newDefs.map(d => d.key), orphanedKeys,
     verified: { cells, bytesBefore: source.length, bytesAfter: text.length },
