@@ -55,7 +55,7 @@ const rank = p => p.startsWith('/turf') ? 1 : p.startsWith('/area') ? 2 : 0;
 
 const files = (await walk(path.join(root, 'maps'))).sort().slice(0, limit);
 const dir = await mkdtemp(path.join(os.tmpdir(), 'byond-edit-corpus-'));
-const failures = [], stats = { maps: 0, edits: 0, newKeys: 0, mapmergeSame: 0, mapmergeOriginalDiffers: 0, mapmergeNormalizedSame: 0, keySpaceFull: 0, skipped: 0, resized: 0 };
+const failures = [], stats = { maps: 0, edits: 0, newKeys: 0, mapmergeSame: 0, mapmergeOriginalDiffers: 0, mapmergeNormalizedSame: 0, keySpaceFull: 0, skipped: 0, resized: 0, atSizeLimit: 0 };
 try {
   const pending = [];
   for (const [i, file] of files.entries()) {
@@ -77,7 +77,10 @@ try {
     try {
       if (planResize(text, {}).text !== text) failures.push(`${file}: resize to the same size changed the file`);
       const w = map.world, fill = map.inspectCell(1, 1, 1)?.atoms.map(a => a.raw.trim()).filter(a => /^\/(turf|area)\b/.test(a));
-      if (fill?.length === 2) {
+      // A map at the size limits (2000 a side, 4,000,000 tiles) has no room to grow.
+      const roomToGrow = w.maxX < 2000 && w.maxY < 2000 && (w.maxX + 1) * (w.maxY + 1) * w.maxZ <= 4_000_000;
+      if (!roomToGrow) stats.atSizeLimit++;
+      else if (fill?.length === 2) {
         const grown = planResize(text, { maxX: w.maxX + 1, maxY: w.maxY + 1, fill }), back = planResize(grown.text, { maxX: w.maxX, maxY: w.maxY });
         const cellsOf = t => [...parseDmm(t).cells()].map(c => `${c.x},${c.y},${c.z}=${c.atoms.map(a => a.raw).join()}`).join('\n');
         if (cellsOf(back.text) !== cellsOf(text)) failures.push(`${file}: resize grow and shrink did not restore every tile`);

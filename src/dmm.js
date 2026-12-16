@@ -8,7 +8,7 @@ export class DmmError extends Error {
     this.name = 'DmmError'; this.offset = offset; this.line = line; this.column = column;
   }
 }
-const DEFAULTS = Object.freeze({ maxBytes: 64 * 1024 * 1024, maxCells: 2_000_000,
+const DEFAULTS = Object.freeze({ maxBytes: 64 * 1024 * 1024, maxCells: 4_000_000,
   maxDictionary: 65534, maxBlocks: 4096, maxAtomsPerTile: 4096, maxDepth: 128 });
 export function parseDmm(source, options = {}) {
   if (typeof source !== 'string') throw new TypeError('DMM source must be text');

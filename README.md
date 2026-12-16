@@ -309,6 +309,7 @@ node src/cli.js resize --root /path/to/Civ13 --map maps/x.dmm --max-x 120 --offs
 - Unset axes keep their size. `--offset-x`/`--offset-y` move the existing tiles, so a
   positive offset grows the map west or south. New space and holes get the `--fill` stack
   (one turf and exactly one area); tiles moved past the new edge are cropped.
+  `--offset-z -N` drops the lowest N levels and moves the rest down (pair it with `--max-z`).
 - The dictionary is kept byte for byte. The fill reuses an identical existing entry, or takes
   the lowest free key in key order. The grid is rewritten as complete blocks in the map's own
   style (one block per level, or one column per block for TGM) with its line endings, so a
@@ -319,7 +320,7 @@ node src/cli.js resize --root /path/to/Civ13 --map maps/x.dmm --max-x 120 --offs
   `widenedKeys: {from, to}`. This rewrites every dictionary line, so the diff is large.
 - The output is re-parsed and every tile is checked: kept tiles hold their old stacks at the
   moved coordinates, all others hold the fill. `--apply` writes atomically as `edit` does,
-  and `--base` refuses a map that changed since the dry run. Each axis is at most 2000 (and at most 2,000,000 tiles).
+  and `--base` refuses a map that changed since the dry run. Each axis is at most 2000 (and at most 4,000,000 tiles).
 
 ## Map diff
 
@@ -397,6 +398,27 @@ node src/cli.js render ... --z 2 --show-invisible --out storeys.png   # the stor
   `leftBehind` and goes with the levels when they are dropped; `stairsToNothing` lists
   flights whose top has no floor, and `unresolved` the type vars the tree could not read.
   Vars come from type defaults and authored overrides: `New()` changes are not seen.
+
+Profile `ps13` (Pocket Stronghold 13) folds every level, the ones under the surface too, and
+keeps only the surface, moved to level 1:
+
+```sh
+node src/cli.js storeys --root R --map _maps/map_files/Fortress/Fortress.dmm --dme tgstation.dme --byond BIN --surface 6 --profile ps13 --out storeys.json
+node src/cli.js edit ... --patch storeys.json --apply            # skip when the report has 0 edits
+node src/cli.js resize ... --max-z 1 --offset-z -5 --apply
+```
+
+- Level `surface - n` becomes rock storey `-n`. Undug rock (`genturf`, mineral, dormant rock)
+  lays nothing; a floor turf lays a dug cell (`/obj/structure/storey/dug`) in its look, open
+  air a dug cell with `open = 1`, and a built wall a dug cell and a wall
+  (`/obj/structure/storey/wall`). Over the surface, a floor turf lays
+  `/obj/structure/storey/floor` and a dense turf a wall on a floor (`natural = 1` for rock).
+- The map's edge (`/turf/closed/indestructible`) lays nothing on any level.
+- Level stairs become `/obj/structure/storey/stairs` from their storey to the next; a level
+  ladder with a ladder above becomes `/obj/structure/storey/ladder`, the top end goes.
+- Every other movable (structures, machines, items, effects, landmarks, mobs) keeps its
+  storey in its own `storey` var, as pieces do. Lava, water and chasms (`unsupported`) and
+  the folded levels' areas (`areasDropped`) are reported, not carried.
 
 ## Generators
 

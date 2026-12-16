@@ -45,7 +45,7 @@ const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon
           --data paths (project-relative) are copied into that folder for the game to read
   edit: --map FILE --patch FILE.json [--apply] [--inverse-out FILE.json] [--contract FILE.json [--dme FILE (--byond BIN | --tree FILE)]]
           dry run by default; --apply replaces the map atomically after checking base sha256 and expected stacks
-  resize: --map FILE [--max-x N] [--max-y N] [--max-z N] [--offset-x N] [--offset-y N] [--fill "/turf/x,/area/y"] [--base SHA256] [--apply]
+  resize: --map FILE [--max-x N] [--max-y N] [--max-z N] [--offset-x N] [--offset-y N] [--offset-z N] [--fill "/turf/x,/area/y"] [--base SHA256] [--apply]
           new size (unset axes keep theirs); the offset moves existing tiles; new space and holes get the fill stack;
           dry run by default; --apply rewrites the grid atomically, keeping the dictionary
   diff: --map FILE (--before FILE | --git-ref REF | --patch FILE.json) [--limit N]
@@ -60,11 +60,12 @@ const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon
   check: --map FILE --contract FILE.json [--dme FILE (--byond BIN | --tree FILE)]
           spatial contract: require/forbid/area counts, reachable/unreachable routes, enclosed rooms; exit 3 on failure
           (edit --contract refuses --apply when the edited map would fail it)
-  storeys: --map FILE --dme FILE (--byond BIN | --tree FILE) --surface Z [--levels Z,Z...] [--profile civ13] --out PATCH.json
+  storeys: --map FILE --dme FILE (--byond BIN | --tree FILE) --surface Z [--levels Z,Z...] [--below Z,Z...] [--profile civ13|ps13] --out PATCH.json
           folds the upper building levels (default: every level over --surface) into storeys of the surface, by the
           game's migration rules (loft floors, rooftops, walls, stairs, ladders, fittings, items, one roof per tile);
           writes an edit patch (never overwritten) and prints the report and the resize that drops the levels;
-          preview with diff --patch, apply with edit --apply then resize --max-z
+          preview with diff --patch, apply with edit --apply then resize --max-z; profile ps13 also folds the levels
+          under the surface into rock storeys (undug rock lays nothing) and keeps only the surface (resize --offset-z)
   icon-diff: --before FILE.dmi|none --after FILE.dmi|none [--out FILE.png] [--threshold N] [--force]   (no --root needed)
           state-by-state DMI comparison: added, removed and changed states (size, dirs, frames, delays,
           pixels); --out draws one row per changed state: before | after | heatmap
@@ -74,7 +75,7 @@ const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon
           Stops after --minutes (default 30) or Ctrl+C; reports runtime errors with source lines and the proc profile
 Apart from ingame and playtest, nothing runs DM code or touches a server. Only render/diff/prefab/generators/storeys --out, edit --apply, resize --apply and edit --inverse-out write files.`;
 function options(args) {
-  const opts = Object.create(null), allowed = new Set(['root','map','dme','x','y','z','type','subtypes','limit','offset','byond','tree','dmi','out','x1','y1','x2','y2','grid','areas','show-invisible','icon-size','force','patch','apply','inverse-out','profile','time-of-day','save-dump','dump','before','git-ref','pad','layers','prefab','mode','roots','contract','port','minutes','profile-procs','follow','after','threshold','interval-ms','max-x','max-y','max-z','offset-x','offset-y','fill','base','data','joins','heights','heights-file','surface','levels']);
+  const opts = Object.create(null), allowed = new Set(['root','map','dme','x','y','z','type','subtypes','limit','offset','byond','tree','dmi','out','x1','y1','x2','y2','grid','areas','show-invisible','icon-size','force','patch','apply','inverse-out','profile','time-of-day','save-dump','dump','before','git-ref','pad','layers','prefab','mode','roots','contract','port','minutes','profile-procs','follow','after','threshold','interval-ms','max-x','max-y','max-z','offset-x','offset-y','offset-z','fill','base','data','joins','heights','heights-file','surface','levels','below']);
   for (let i=0;i<args.length;i++) {
     const flag=args[i]; if (!flag.startsWith('--') || !allowed.has(flag.slice(2))) throw new Error(`Unknown option ${flag}`);
     const key=flag.slice(2); if (key in opts) throw new Error(`Duplicate option --${key}`);
@@ -188,7 +189,7 @@ try {
     if(!opts.map) throw new Error('--map is required');
     const spec={};
     for(const [flag,k] of [['max-x','maxX'],['max-y','maxY'],['max-z','maxZ']]) if(opts[flag]!==undefined) spec[k]=integer(opts[flag],flag,1);
-    for(const [flag,k] of [['offset-x','offsetX'],['offset-y','offsetY']]) if(opts[flag]!==undefined) { if(!/^-?\d+$/.test(opts[flag])) throw new Error(`Invalid --${flag}`); spec[k]=Number(opts[flag]); }
+    for(const [flag,k] of [['offset-x','offsetX'],['offset-y','offsetY'],['offset-z','offsetZ']]) if(opts[flag]!==undefined) { if(!/^-?\d+$/.test(opts[flag])) throw new Error(`Invalid --${flag}`); spec[k]=Number(opts[flag]); }
     if(opts.fill!==undefined) spec.fill=parseDmm(`"a" = (${opts.fill})\n(1,1,1) = {"\na\n"}\n`).definitions[0].atoms.map(a=>a.raw.trim());
     if(opts.base!==undefined) spec.base=opts.base;
     const report=await resizeMapFile({root:opts.root,map:opts.map,spec,apply:!!opts.apply});
@@ -269,6 +270,7 @@ try {
     const profile=opts.profile??'civ13'; if(!STOREY_PROFILES[profile]) throw new Error(`--profile must be one of ${Object.keys(STOREY_PROFILES).join(', ')}`);
     const surface=integer(opts.surface,'surface');
     const levels=opts.levels!==undefined?String(opts.levels).split(',').map(v=>integer(v.trim(),'levels')):undefined;
+    const below=opts.below!==undefined?String(opts.below).split(',').map(v=>integer(v.trim(),'below')):undefined;
     const renderer=await loadRenderer({root:opts.root,dme:opts.dme,binDir:opts.byond,treeFile:opts.tree});
     const {tree,defines}=renderer, sourceLine=renderer.project.sourceLine, unresolved=new Set();
     const value=(p,name)=>{
@@ -283,11 +285,11 @@ try {
     const isA=(p,b)=>{ if(!tree.has(p)) { unresolved.add(`${p} (unknown type)`); return false; } return tree.isA(p,b); };
     const input=await readProjectFile(opts.root,opts.map), map=parseDmm(input.text.replace(/^\uFEFF/,''));
     const define=name=>{ const body=defines.get(name); return typeof body==='string'?body.trim().replace(/^\((.*)\)$/,'$1'):null; };
-    const plan=planStoreys(map,{surface,levels,profile,facts:{isA,value,define},base:input.sha256});
+    const plan=planStoreys(map,{surface,levels,below,profile,facts:{isA,value,define},base:input.sha256});
     await writeFile(opts.out,JSON.stringify(plan.patch,null,1)+'\n',{flag:'wx'});
     result={schemaVersion:1,provenance:{map:opts.map,sha256:input.sha256,dme:renderer.project.dme,truthLayer:'authored-source+native-type-tree',profile},data:{out:opts.out,resize:plan.resize,...plan.report,
       unresolved:[...unresolved].sort().slice(0,100),unresolvedCount:unresolved.size,
-      next:[`diff --map ${opts.map} --patch ${opts.out}`,`edit --map ${opts.map} --patch ${opts.out} --apply`,`resize --map ${opts.map} --max-z ${plan.resize.maxZ} --apply`],
+      next:[`diff --map ${opts.map} --patch ${opts.out}`,`edit --map ${opts.map} --patch ${opts.out} --apply`,`resize --map ${opts.map} --max-z ${plan.resize.maxZ}${plan.resize.offsetZ?` --offset-z ${plan.resize.offsetZ}`:''} --apply`],
       limitations:['Vars are read from type defaults and authored overrides; New()/Initialize() changes are not seen.','People, animals and anything listed in leftBehind stay on the upper levels and go with them when the levels are dropped.','Stairs keep their facing; stairsToNothing lists flights whose top has no floor.']}};
   }
   else if(command==='check') {
