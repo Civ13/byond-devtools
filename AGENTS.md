@@ -21,3 +21,15 @@
 - Do not vendor Civ13 maps/assets or third-party source without license review.
 - Report passed, failed and unrun checks separately. Parser success is not native
   compile, gameplay validation, or a finished editor.
+
+## Skills
+
+Procedures live in `.agents/skills/<name>/SKILL.md`. Open the file by its
+link when its trigger matches; some clients only run a skill as `/name`.
+
+| Skill | Use when |
+| --- | --- |
+| [`devtools-deepseek-flash`](.agents/skills/devtools-deepseek-flash/SKILL.md) | You are DeepSeek V4.1 Flash (for example in Freebuff): read it at the start of every task |
+| [`devtools-change`](.agents/skills/devtools-change/SKILL.md) | Any change under `src/`, `scripts/`, `test/` or `vscode/` |
+| [`devtools-map-work`](.agents/skills/devtools-map-work/SKILL.md) | Inspecting, rendering or editing a Civ13 or PS13 map with the CLI or MCP server |
+| [`devtools-release`](.agents/skills/devtools-release/SKILL.md) | Shipping a new tagged release or VS Code extension version |

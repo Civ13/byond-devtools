@@ -114,9 +114,8 @@ jobs:
     name: Civ13 native type tree and Gaia lint
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      BYOND_URL: https://github.com/Civ13/Civ13/releases/download/byond-toolchain-cache-516.1689-linux-9f81b251d075/516.1689_byond_linux.zip
-      BYOND_SHA256: 9f81b251d075ca904f6e83c1ab47f012c3379667dd2e57368a4a52c6ec807e50
+    # BYOND follows the checked-out Civ13's own pin (tools/byond/version.json), from the
+    # community mirror with that pin's SHA-256, so a Civ13 compiler bump never breaks this job.
     steps:
       - uses: actions/checkout@v5
       - uses: actions/checkout@v5
@@ -126,6 +125,7 @@ jobs:
           sparse-checkout: |
             code
             maps
+            tools/byond
             icons
             interface
             sound
@@ -142,6 +142,8 @@ jobs:
           pkgs="unzip make libc6-i386 libstdc++6:i386 libgcc-s1:i386 lib32z1"
           sudo apt-get install -y -qq --no-install-recommends $pkgs libcurl4:i386 \
             || sudo apt-get install -y -qq --no-install-recommends $pkgs libcurl4t64:i386
+          BYOND_URL=$(node -p "require('./civ13/tools/byond/version.json').linux.communityMirrorUrl")
+          BYOND_SHA256=$(node -p "require('./civ13/tools/byond/version.json').linux.sha256")
           curl -fsSL --retry 4 -o "$RUNNER_TEMP/byond.zip" "$BYOND_URL"
           echo "$BYOND_SHA256  $RUNNER_TEMP/byond.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/byond.zip" -d "$RUNNER_TEMP"
