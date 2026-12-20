@@ -265,6 +265,19 @@ test('a game profile from JSON extends a built-in one, and its hide levels set t
   assert.throws(() => planStoreys(parseDmm(SRC), { surface: 1, facts: facts(), profile: { extends: 'civ13', hideLevels: [30] } }), /At most 1 storeys/);
 });
 
+test('a game profile can name more decal roots, laid on the boards like decals', () => {
+  const src = SRC.replace('"d" = (/obj/effect/landmark{name = "spawn"},', '"d" = (/obj/effect/landmark{name = "spawn"; storey_fitting = 1},/obj/effect/floor_decal/trim{dir = 4},');
+  const withTrim = { ...facts(), isA(p, base) { return p === '/obj/effect/floor_decal/trim' ? ['/obj/effect/floor_decal/trim', '/obj/effect/floor_decal', '/obj/effect', '/obj'].includes(base) : facts().isA(p, base); } };
+  const plain = planStoreys(parseDmm(src), { surface: 1, facts: withTrim });
+  assert.ok(plain.report.leftBehind.some(row => row.atom.includes('floor_decal')), 'not a decal root of civ13');
+  const plan = planStoreys(parseDmm(src), { surface: 1, facts: withTrim, profile: { extends: 'civ13', decals: ['/obj/effect/floor_decal'] } });
+  const map = after(src, plan.patch);
+  assert.ok(stack(map, 3, 1).includes('/obj/effect/floor_decal/trim{dir = 4; invisibility = 30; layer = 9.05}'));
+  assert.ok(stack(map, 3, 1).includes('/obj/effect/landmark{name = "spawn"; storey_fitting = 1}'), 'a landmark keeps its overrides');
+  assert.equal(plan.report.decals, 1);
+  assert.throws(() => planStoreys(parseDmm(src), { surface: 1, facts: withTrim, profile: { extends: 'civ13', decals: '/obj/effect/floor_decal' } }), /decals must be a list of type paths/);
+});
+
 test('a game profile refuses unknown keys, bad shapes and a missing base', () => {
   const plan = profile => planStoreys(parseDmm(SRC), { surface: 1, facts: facts(), profile });
   assert.throws(() => plan({ floor: '/obj/x' }), /must extend one of civ13, ps13/);

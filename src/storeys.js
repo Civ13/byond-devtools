@@ -15,7 +15,8 @@
  *   - the lower end of a ladder or stairs between levels (istop FALSE) becomes a ladder to the
  *     storey over it (/obj/structure/loft_stairs/upper_ladder) in its look; the upper end goes;
  *   - another structure or a machine becomes a fitting of storey s, an item lies on storey s's floor, a
- *     decal lies on its boards, a landmark (a spawn point) comes down to the surface tile;
+ *     decal (or one of the profile's extra `decals`) lies on its boards, a landmark (a spawn point)
+ *     comes down to the surface tile, keeping its overrides;
  *   - roofs fold into one roof on the surface tile (the highest kind), people and other
  *     movables are not moved and are listed in the report as left behind with their level.
  * The surface's own cover stairs under open air and lower ladder ends become storey stairs and
@@ -50,6 +51,8 @@ export const STOREY_PROFILES = Object.freeze({
     machinery: '/obj/machinery',
     item: '/obj/item',
     decal: '/obj/effect/decal',
+    // More decal roots a game lays on its storeys' boards (floor trims and markings), beside `decal`.
+    decals: [],
     landmark: '/obj/effect/landmark',
     // An indoor area roofs its tiles over on maps that roof rooms by area.
     inside: Object.freeze({ var: 'location', define: 'AREA_INSIDE' }),
@@ -280,7 +283,7 @@ export function planStoreys(map, { surface, levels, below, facts, profile = 'civ
           report.items++;
           continue;
         }
-        if (isA(p, P.decal)) {
+        if (isA(p, P.decal) || anyA(p, P.decals ?? [])) {
           added.push(atom(p, [...overridesOf(r), ['invisibility', hide(s)], ['layer', P.decalLayer]]));
           report.decals++;
           continue;
