@@ -393,7 +393,7 @@ node src/cli.js render ... --z 2 --show-invisible --out storeys.png   # the stor
 - Cover stairs become loft stairs; a flight drawn on two levels is one flight, from the
   lower. The foot of a ladder or stairs between levels becomes a ladder between storeys; the
   top end goes. Structures and machines become fittings of their storey, items lie on its floor, decals on
-  its boards, and landmarks (spawn points) come down to the surface tile. Each column keeps
+  its boards, and landmarks (spawn points) come down to the surface tile, with its own things. Each column keeps
   one roof, on the surface.
 - Everything else (mobs, structures that cannot be fittings) is listed in
   `leftBehind` and goes with the levels when they are dropped; `stairsToNothing` lists
@@ -436,6 +436,41 @@ of type paths, a number, or `inside`); anything else is refused. `civ13`'s `deca
 default) names more decal roots beside `decal`, such as a game's floor trims, which are then laid
 on the storey's boards like decals. The report's provenance names
 the file and its base.
+
+`storeys --apply` does the edit and the resize in one atomic write instead (`--out` is then
+optional). Storey pieces already standing on an upper level (as `levels` leaves them) are that
+storey's own: they get their storey vars back and no second floor is laid under them.
+
+## Levels from storeys
+
+`levels` is the reverse of `storeys` (loft profiles: `civ13` and game profiles extending it): it
+lifts each storey of the surface onto its own new level over it, so a storey map can be edited
+level by level in any map editor and folded back:
+
+```sh
+node src/cli.js levels --root R --map maps/1969/waco.dmm --dme civ13.dme --byond BIN --apply                # surface 2 -> levels 3, 4
+# ... edit levels 3 and 4 like any upper floors ...
+node src/cli.js storeys --root R --map maps/1969/waco.dmm --dme civ13.dme --byond BIN --surface 2 --apply   # back to storeys
+```
+
+- The surface is the top level (`--surface` defaults to it). Storey `n` goes to level
+  `surface + n`: loft pieces by their `storey`, stairs and ladders by `from_storey`, fittings by
+  `storey_fitting`, items with `loft_item` and storey decals by their invisibility. Ways up from
+  the ground, roofs, landmarks and everything else stay on the surface.
+- Lifted atoms lose the storey vars `storeys` puts back, keep their storey layer (so they draw
+  over the storey's floor), and pieces their type hides get `invisibility = 0`, so editors and
+  `render` show them. `storeys` takes those off again.
+- The new levels are open air (the profile's first `open` turf) in one outdoor area: the
+  surface's most used area that is not indoors, or `--fill-area`. A turf painted up there folds
+  by the level rules of `storeys` (floor, rooftop or wall).
+- Folding back without edits gives every tile the stack it had (on Waco, all 20,000 tiles).
+  Dictionary entries only the lifted levels used stay in the dictionary, unused.
+- `kept` lists atoms left on the surface because folding back would change them: storey vars
+  that differ from the ones `storeys` writes, storeys under the surface, or past the last storey.
+  `normalised` counts atoms whose storey vars `storeys` will write in full or in its own order.
+- Without `--apply`, `--out` writes the patch for after the resize, and `next` lists the
+  `resize` and `edit` commands. Rock storey profiles (`ps13`) are refused: that game keeps its
+  authored levels and builds the storey map from them.
 
 ## Generators
 

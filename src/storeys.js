@@ -54,6 +54,10 @@ export const STOREY_PROFILES = Object.freeze({
     // More decal roots a game lays on its storeys' boards (floor trims and markings), beside `decal`.
     decals: [],
     landmark: '/obj/effect/landmark',
+    // Storey pieces (floors, walls) and ways between storeys (stairs, ladders): planLevels lifts
+    // these back onto levels, and planStoreys carries any it finds up there to its storey.
+    piece: '/obj/structure/loft',
+    way: '/obj/structure/loft_stairs',
     // An indoor area roofs its tiles over on maps that roof rooms by area.
     inside: Object.freeze({ var: 'location', define: 'AREA_INSIDE' }),
     // Never fittings: pieces of a storey and ways between levels.
@@ -190,13 +194,14 @@ export function planStoreys(map, { surface, levels, below, facts, profile = 'civ
   };
   const hide = s => P.hideLevels[s - 1];
 
-  const report = { surface, levels, storeys: levels.length, floors: 0, rooftops: 0, walls: 0, stairs: 0, ladders: 0, fittings: 0, items: 0, decals: 0, roofs: 0, surfaceWays: 0, flightTops: 0, landmarks: 0, stairsToNothing: [], leftBehind: [], leftBehindCount: 0 };
+  const report = { surface, levels, storeys: levels.length, floors: 0, rooftops: 0, walls: 0, pieces: 0, ways: 0, stairs: 0, ladders: 0, fittings: 0, items: 0, decals: 0, roofs: 0, surfaceWays: 0, flightTops: 0, landmarks: 0, stairsToNothing: [], leftBehind: [], leftBehindCount: 0 };
   const left = (z, x, y, raw, why) => { if (report.leftBehind.length < 500) report.leftBehind.push({ x, y, z, atom: raw.trim(), why }); report.leftBehindCount++; };
   const cellAtoms = (x, y, z) => (map.inspectCell(x, y, z)?.atoms ?? []).map(a => a.raw.trim());
   /** TRUE when x,y on level z has something to stand on: a floor turf or a floor cover. */
   const standable = (x, y, z) => cellAtoms(x, y, z).some(r => {
     const p = pathOf(r), kind = kindOf(p);
     if (kind === 'turf') return !anyA(p, P.open);
+    if (isA(p, P.piece)) return !isA(p, P.wall);
     return isA(p, P.covers) && !truthy(r, 'wall');
   });
   /** TRUE when x,y on level z is roofed over: a roof there, or a floor on the next level up. */
@@ -208,6 +213,14 @@ export function planStoreys(map, { surface, levels, below, facts, profile = 'civ
   const climbs = (x, y, z) => !standable(x, y, z + 1) || stairsAt(x, y, z + 1);
   const named = raw => { const v = new Map(overridesOf(raw)).get('name') ?? facts.value(pathOf(raw), 'name'); return v === null || v === undefined ? [] : [['name', v]]; };
   const fitting = s => s ? [['storey_fitting', s], ['invisibility', hide(s)], ['layer', P.fittingLayer]] : [];
+  const unshown = raw => {
+    const pairs = overridesOf(raw);
+    if (!num(pathOf(raw), 'invisibility') || !pairs.some(([k, v]) => k === 'invisibility' && asNumber(v) === 0)) return raw;
+    return atom(pathOf(raw), pairs.filter(([k]) => k !== 'invisibility'));
+  };
+  // An atom's own vars without the storey layer it is about to be given (planLevels leaves
+  // that layer on lifted things so they draw over the floors), so the layer keeps its place.
+  const own = (raw, layer) => overridesOf(raw).filter(([k, v]) => !(k === 'layer' && asNumber(v) === layer));
   const DIRS = { 1: [0, 1], 2: [0, -1], 4: [1, 0], 8: [-1, 0] };
   const floorsLaid = new Set(), flights = [];
 
@@ -265,13 +278,30 @@ export function planStoreys(map, { surface, levels, below, facts, profile = 'civ
         rest.push(r);
       }
       if (!hasFloor && !wall && !rest.length) continue;
-      const kindOfFloor = roofed(x, y, z) ? P.floor : P.roofTop;
-      added.push(atom(kindOfFloor, [...(floorLook ?? []), ...pieceVars]));
+      // Storey pieces already up here (a map lifted onto levels by planLevels) are this
+      // storey's own floor: no second floor is laid under them.
+      const hasPieceFloor = rest.some(r => isA(pathOf(r), P.piece) && !isA(pathOf(r), P.wall));
+      if (!hasPieceFloor) {
+        const kindOfFloor = roofed(x, y, z) ? P.floor : P.roofTop;
+        added.push(atom(kindOfFloor, [...(floorLook ?? []), ...pieceVars]));
+        report[kindOfFloor === P.floor ? 'floors' : 'rooftops']++;
+      }
       floorsLaid.add(`${x},${y},${s}`);
-      report[kindOfFloor === P.floor ? 'floors' : 'rooftops']++;
       if (wall) { added.push(wall); report.walls++; }
-      for (const r of rest) {
-        const p = pathOf(r);
+      for (const raw of rest) {
+        const p = pathOf(raw);
+        // planLevels shows pieces hidden by their type with invisibility = 0; their storey hides them again.
+        const r = isA(p, P.piece) || isA(p, P.way) ? unshown(raw) : raw;
+        if (isA(p, P.piece)) {
+          added.push(atom(p, [...overridesOf(r), ...pieceVars]));
+          report.pieces++;
+          continue;
+        }
+        if (isA(p, P.way)) {
+          added.push(atom(p, [...own(r, P.fittingLayer), ['from_storey', s], ['storey', s + 1], ...fitting(s)]));
+          report.ways++;
+          continue;
+        }
         if (isA(p, P.multiz)) {
           if (truthy(r, 'istop')) continue; // the upper end of a way between levels
           added.push(atom(P.ladder, [...look(r), ['from_storey', s], ['storey', s + 1], ...fitting(s)]));
@@ -279,25 +309,23 @@ export function planStoreys(map, { surface, levels, below, facts, profile = 'civ
           continue;
         }
         if (isA(p, P.item)) {
-          added.push(atom(p, [...overridesOf(r), ['loft_item', 1], ['invisibility', hide(s)], ['layer', P.itemLayer]]));
+          added.push(atom(p, [...own(r, P.itemLayer), ['loft_item', 1], ['invisibility', hide(s)], ['layer', P.itemLayer]]));
           report.items++;
           continue;
         }
         if (isA(p, P.decal) || anyA(p, P.decals ?? [])) {
-          added.push(atom(p, [...overridesOf(r), ['invisibility', hide(s)], ['layer', P.decalLayer]]));
+          added.push(atom(p, [...own(r, P.decalLayer), ['invisibility', hide(s)], ['layer', P.decalLayer]]));
           report.decals++;
           continue;
         }
         if (isA(p, P.landmark)) {
-          // Spawn points and other markers come down to the tile under them.
-          added.push(r);
+          // Spawn points and other markers come down to the tile under them, with its own things.
+          movables.push(r);
           report.landmarks++;
           continue;
         }
         if ((isA(p, P.structure) || (P.machinery && isA(p, P.machinery))) && !anyA(p, P.notFittings)) {
-          const pairs = [...overridesOf(r), ...fitting(s)];
-          if (truthy(r, 'opacity')) pairs.push(['opacity', 0]);
-          added.push(atom(p, pairs));
+          added.push(atom(p, [...own(r, P.fittingLayer), ...(truthy(r, 'opacity') ? [['opacity', 0]] : []), ...fitting(s)]));
           report.fittings++;
           continue;
         }
@@ -447,5 +475,142 @@ function planRockStoreys(map, { surface, levels, below, facts, P, base }) {
     patch: { ...(base ? { base } : {}), bounds: { x1: 1, y1: 1, x2: map.world.maxX, y2: map.world.maxY, z: surface }, maxEdits: Math.max(1, edits.length), edits },
     resize: { maxZ: 1, ...(surface > 1 ? { offsetZ: 1 - surface } : {}) },
     report: { ...report, edits: edits.length },
+  };
+}
+
+/**
+ * Levels from storeys: the reverse of planStoreys for loft-storey profiles (`civ13` and game
+ * profiles extending it), so a storey map can be edited level by level and folded back.
+ * Storey s of the surface goes up to level surface + s, as the same atoms with their storey
+ * vars taken off (their storey layer stays, last), and `invisibility = 0` on pieces their type
+ * hides, so editors draw them;
+ * planStoreys takes that off and puts the storey vars back, so folding the
+ * levels again gives every tile the stack it had. For each movable on the surface tile:
+ *   - a storey piece (P.piece: floors, rooftops, walls) belongs to its `storey` (type default 1);
+ *   - a way between storeys (P.way: stairs, ladders) to its `from_storey` when it climbs to the
+ *     next storey up; one from the surface (from_storey 0) stays;
+ *   - a fitting to its `storey_fitting`, an item with `loft_item` to the storey its
+ *     invisibility hides it at, a decal at a storey's invisibility and decal layer likewise;
+ *   - everything else (the surface's own things, roofs, landmarks) stays on the surface, and so
+ *     does anything on a storey under the surface or past the profile's last storey, or whose
+ *     storey vars differ from the ones planStoreys would put back (`kept`). `normalised` counts
+ *     atoms whose storey vars folding back will write in full or in its own order.
+ * The new levels are open air (P.open[0]) in one outdoor area (`fillArea`, by default the
+ * surface's most used area that is not indoors), so a turf painted up there folds back by
+ * planStoreys' level rules. Returns {resize: {maxZ, fill}, patch, report}; resize first.
+ */
+export function planLevels(map, { surface, facts, profile = 'civ13', fillArea, base } = {}) {
+  const P = typeof profile === 'string' ? STOREY_PROFILES[profile] : resolveStoreyProfile(profile);
+  if (!P) throw new StoreysError(`Unknown profile ${profile}`);
+  if (P.kind === 'rock') throw new StoreysError('Rock storey profiles keep their authored levels; fold those again with storeys instead');
+  if (!facts?.isA || !facts?.value) throw new StoreysError('Type facts are required');
+  if (map.diagnostics?.length) throw new StoreysError('Map has parser diagnostics');
+  const maxZ = map.world.maxZ;
+  surface ??= maxZ;
+  if (!Number.isSafeInteger(surface) || surface < 1 || surface > maxZ) throw new StoreysError(`Surface level ${surface} is not in the map (1-${maxZ})`);
+  if (surface !== maxZ) throw new StoreysError(`The surface must be the top level (${maxZ}): the storeys go up onto new levels over it`);
+  const isA = (path, b) => facts.isA(path, b);
+  const asNumber = v => v === null || v === undefined ? null : v === 'TRUE' ? 1 : v === 'FALSE' || v === 'null' ? 0 : Number(v);
+  const ownMap = raw => new Map(overridesOf(raw));
+  const numOf = (raw, name) => { const own = ownMap(raw); return asNumber(own.has(name) ? own.get(name) : facts.value(pathOf(raw), name)); };
+  const storeyOfHide = v => { const i = P.hideLevels.indexOf(asNumber(v)); return i < 0 ? 0 : i + 1; };
+  const hide = s => P.hideLevels[s - 1];
+  const same = (v, n) => v !== undefined && asNumber(v) === n;
+
+  const anyA = (path, list) => list.some(b => isA(path, b));
+  /** The vars planStoreys gives a lifted atom of `kind` on storey s, in the order it writes them. */
+  const storeyVarsOf = (kind, s) => {
+    const h = hide(s);
+    if (kind === 'pieces') return s === 1 ? [] : [['storey', s], ['hide_level', h], ['invisibility', h]];
+    if (kind === 'ways') return [['from_storey', s], ['storey', s + 1], ['storey_fitting', s], ['invisibility', h], ['layer', P.fittingLayer]];
+    if (kind === 'fittings') return [['storey_fitting', s], ['invisibility', h], ['layer', P.fittingLayer]];
+    if (kind === 'items') return [['loft_item', 1], ['invisibility', h], ['layer', P.itemLayer]];
+    return [['invisibility', h], ['layer', P.decalLayer]];
+  };
+  /** The storey a movable of the surface belongs to and its kind, or null when it is the surface's own. */
+  const storeyOf = raw => {
+    const p = pathOf(raw), own = ownMap(raw);
+    if (isA(p, P.piece)) return { kind: 'pieces', s: numOf(raw, 'storey') ?? 1 };
+    if (isA(p, P.way)) return { kind: 'ways', s: numOf(raw, 'from_storey') ?? 0 };
+    if (isA(p, P.item) && asNumber(own.get('loft_item'))) return { kind: 'items', s: storeyOfHide(own.get('invisibility')) };
+    if ((isA(p, P.decal) || anyA(p, P.decals ?? [])) && own.has('invisibility') && same(own.get('layer'), P.decalLayer)) return { kind: 'decals', s: storeyOfHide(own.get('invisibility')) };
+    if (own.has('storey_fitting') && (isA(p, P.structure) || (P.machinery && isA(p, P.machinery))) && !anyA(p, P.notFittings)) return { kind: 'fittings', s: asNumber(own.get('storey_fitting')) };
+    return null;
+  };
+  /**
+   * The atom as it stands on its level: the storey vars planStoreys puts back are taken off. Null
+   * when an authored storey var differs from what it would put back (the fold would change it).
+   */
+  const lifted = (raw, kind, s) => {
+    const want = storeyVarsOf(kind, s), wantKeys = new Map(want.map(([k, v]) => [k, v]));
+    const pairs = overridesOf(raw);
+    // A piece on storey 1 carries no storey vars; any it has would be lost by the fold.
+    const named = new Set(kind === 'pieces' ? ['storey', 'hide_level', 'invisibility'] : want.map(([k]) => k));
+    const rest = [], taken = [];
+    for (const [k, v] of pairs) {
+      if (!named.has(k)) { rest.push([k, v]); continue; }
+      if (!wantKeys.has(k) || !same(v, asNumber(wantKeys.get(k)))) return null;
+      taken.push(k);
+    }
+    // Folding back writes the vars after the atom's own, in planStoreys' order: the text comes
+    // back the same only when they were written that way (as planStoreys writes them).
+    const asWritten = taken.join() === want.map(([k]) => k).join() && pairs.slice(pairs.length - taken.length).map(([k]) => k).join() === taken.join();
+    // Things keep their storey layer so editors draw them over the storey's floor.
+    const layer = want.find(([k]) => k === 'layer');
+    if (layer) rest.push(layer);
+    // Pieces hide by type (invisibility 30): drawn up here, so editors show them.
+    const typeHidden = asNumber(facts.value(pathOf(raw), 'invisibility'));
+    if (typeHidden && !rest.some(([k]) => k === 'invisibility')) rest.push(['invisibility', 0]);
+    return { atom: atom(pathOf(raw), rest), normalised: !asWritten };
+  };
+
+  // The fill area: outdoors, so a turf painted on a lifted level reads as under the sky.
+  const insideValue = P.inside && facts.define ? facts.define(P.inside.define) : null;
+  const indoors = r => insideValue !== null && insideValue !== undefined && (ownMap(r).get(P.inside.var) ?? facts.value(pathOf(r), P.inside.var)) === insideValue;
+  if (!fillArea) {
+    const counts = new Map(), all = new Map();
+    for (let y = 1; y <= map.world.maxY; y++) for (let x = 1; x <= map.world.maxX; x++) {
+      const a = map.inspectCell(x, y, surface)?.atoms.map(t => t.raw.trim()).find(r => kindOf(pathOf(r)) === 'area');
+      if (!a) continue;
+      all.set(a, (all.get(a) ?? 0) + 1);
+      if (!indoors(a)) counts.set(a, (counts.get(a) ?? 0) + 1);
+    }
+    const best = m => [...m].sort((p, q) => q[1] - p[1] || (p[0] < q[0] ? -1 : 1))[0]?.[0];
+    fillArea = best(counts) ?? best(all) ?? '/area';
+  }
+  if (kindOf(pathOf(fillArea)) !== 'area') throw new StoreysError(`Fill area ${fillArea} is not an area`);
+  const fill = [P.open[0], fillArea];
+
+  const report = { surface, storeys: 0, pieces: 0, ways: 0, fittings: 0, items: 0, decals: 0, normalised: 0, kept: [], keptCount: 0, fill };
+  const keep = (x, y, raw, why) => { if (report.kept.length < 500) report.kept.push({ x, y, atom: raw, why }); report.keptCount++; };
+  const surfaceEdits = [], upper = []; // upper: {x, y, s, atoms}
+  for (let y = 1; y <= map.world.maxY; y++) for (let x = 1; x <= map.world.maxX; x++) {
+    const cell = map.inspectCell(x, y, surface);
+    if (!cell) continue;
+    const cur = cell.atoms.map(a => a.raw.trim());
+    const stay = [], byStorey = new Map();
+    for (const r of cur) {
+      const found = kindOf(pathOf(r)) === 'movable' ? storeyOf(r) : null;
+      if (!found || !found.s) { stay.push(r); continue; }
+      const { kind, s } = found;
+      if (s < 0 || s > P.hideLevels.length || s !== Math.round(s)) { keep(x, y, r, s < 0 ? 'under the surface' : 'past the last storey'); stay.push(r); continue; }
+      const up = lifted(r, kind, s);
+      if (!up) { keep(x, y, r, `storey vars differ from storey ${s}'s`); stay.push(r); continue; }
+      if (!byStorey.has(s)) byStorey.set(s, []);
+      byStorey.get(s).push(up.atom);
+      report[kind]++;
+      if (up.normalised) report.normalised++;
+      report.storeys = Math.max(report.storeys, s);
+    }
+    if (!byStorey.size) continue;
+    surfaceEdits.push({ x, y, z: surface, expect: cur, set: stay });
+    for (const [s, atoms] of byStorey) upper.push({ x, y, s, atoms });
+  }
+  if (!report.storeys) throw new StoreysError('No storeys on the surface to lift onto levels');
+  const edits = [...surfaceEdits, ...upper.map(u => ({ x: u.x, y: u.y, z: surface + u.s, expect: fill, set: [...u.atoms, ...fill] }))];
+  return {
+    resize: { maxZ: surface + report.storeys, fill },
+    patch: { ...(base ? { base } : {}), bounds: { x1: 1, y1: 1, x2: map.world.maxX, y2: map.world.maxY }, maxEdits: Math.max(1, edits.length), edits },
+    report: { ...report, levels: Array.from({ length: report.storeys }, (_, i) => surface + 1 + i), edits: edits.length },
   };
 }

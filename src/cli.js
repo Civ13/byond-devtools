@@ -8,7 +8,7 @@ import { decodeDmi } from './dmi.js';
 import { loadRenderer, renderMap } from './render-project.js';
 import { JOIN_PROFILE_NAMES } from './joins.js';
 import { HEIGHT_MODES } from './heights.js';
-import { editMapFile, resizeMapFile } from './edit-project.js';
+import { editMapFile, resizeMapFile, stepMapFile } from './edit-project.js';
 import { loadDiff, renderDiff } from './diff-project.js';
 import { diffRegion } from './diff.js';
 import { extractPrefab, placePrefab, validatePrefab } from './prefab.js';
@@ -19,9 +19,9 @@ import { recordIngame, PROFILES, validateDump, loadDumpIcons } from './ingame.js
 import { renderIngame } from './ingame-render.js';
 import { encodePng, encodeApng } from './png.js';
 import { diffIcons } from './icon-diff.js';
-import { planStoreys, resolveStoreyProfile, STOREY_PROFILES } from './storeys.js';
+import { planLevels, planStoreys, resolveStoreyProfile, STOREY_PROFILES } from './storeys.js';
 import { writeFile, lstat, readFile } from 'node:fs/promises';
-const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon|render|ingame|edit|resize|diff|prefab-extract|prefab-place|generators|check|compile|playtest|icon-diff|storeys> --root DIR --map FILE [--dme FILE]
+const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon|render|ingame|edit|resize|diff|prefab-extract|prefab-place|generators|check|compile|playtest|icon-diff|storeys|levels> --root DIR --map FILE [--dme FILE]
   cell: --x N --y N --z N
   find: --type /path [--subtypes] [--limit N] [--offset N]
   project: --dme FILE (no --map needed)
@@ -60,12 +60,18 @@ const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon
   check: --map FILE --contract FILE.json [--dme FILE (--byond BIN | --tree FILE)]
           spatial contract: require/forbid/area counts, reachable/unreachable routes, enclosed rooms; exit 3 on failure
           (edit --contract refuses --apply when the edited map would fail it)
-  storeys: --map FILE --dme FILE (--byond BIN | --tree FILE) --surface Z [--levels Z,Z...] [--below Z,Z...] [--profile civ13|ps13 | --profile-file PROFILE.json] --out PATCH.json
+  storeys: --map FILE --dme FILE (--byond BIN | --tree FILE) --surface Z [--levels Z,Z...] [--below Z,Z...] [--profile civ13|ps13 | --profile-file PROFILE.json] (--out PATCH.json | --apply)
           folds the upper building levels (default: every level over --surface) into storeys of the surface, by the
           game's migration rules (loft floors, rooftops, walls, stairs, ladders, fittings, items, one roof per tile);
           writes an edit patch (never overwritten) and prints the report and the resize that drops the levels;
           preview with diff --patch, apply with edit --apply then resize --max-z; profile ps13 also folds the levels
-          under the surface into rock storeys (undug rock lays nothing) and keeps only the surface (resize --offset-z)
+          under the surface into rock storeys (undug rock lays nothing) and keeps only the surface (resize --offset-z);
+          --apply does the edit and the resize in one atomic write
+  levels: --map FILE --dme FILE (--byond BIN | --tree FILE) [--surface Z] [--fill-area PATH] [--profile civ13 | --profile-file PROFILE.json] (--out PATCH.json | --apply)
+          the reverse of storeys: lifts each storey of the surface (default: the top level) onto its own new level
+          over it, without its storey vars, so it can be edited level by level; storeys --surface Z folds it back and
+          gives every untouched tile its stack again. New levels are open air in one outdoor area (--fill-area);
+          --apply does the resize and the edit in one atomic write, --out writes the patch for after the resize
   icon-diff: --before FILE.dmi|none --after FILE.dmi|none [--out FILE.png] [--threshold N] [--force]   (no --root needed)
           state-by-state DMI comparison: added, removed and changed states (size, dirs, frames, delays,
           pixels); --out draws one row per changed state: before | after | heatmap
@@ -73,7 +79,7 @@ const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon
   playtest: --dme FILE --byond BIN [--map FILE] [--port N] [--minutes N] [--profile-procs] [--follow]
           RUNS THE GAME for you to join with Dream Seeker: temp folder, -safe, 127.0.0.1 only, no saves.
           Stops after --minutes (default 30) or Ctrl+C; reports runtime errors with source lines and the proc profile
-Apart from ingame and playtest, nothing runs DM code or touches a server. Only render/diff/prefab/generators/storeys --out, edit --apply, resize --apply and edit --inverse-out write files.`;
+Apart from ingame and playtest, nothing runs DM code or touches a server. Only render/diff/prefab/generators/storeys/levels --out, edit --apply, resize --apply, storeys/levels --apply and edit --inverse-out write files.`;
 function options(args) {
   const opts = Object.create(null), allowed = new Set(['root','map','dme','x','y','z','type','subtypes','limit','offset','byond','tree','dmi','out','x1','y1','x2','y2','grid','areas','show-invisible','icon-size','force','patch','apply','inverse-out','profile','time-of-day','save-dump','dump','before','git-ref','pad','layers','prefab','mode','roots','contract','port','minutes','profile-procs','follow','after','threshold','interval-ms','max-x','max-y','max-z','offset-x','offset-y','offset-z','fill','base','data','joins','heights','heights-file','surface','levels','below','profile-file']);
   for (let i=0;i<args.length;i++) {
@@ -102,7 +108,7 @@ async function contractChecker(opts, dme) {
 try {
   const [command,...args]=process.argv.slice(2);
   if(!command || command==='--help') { console.log(usage); process.exit(0); }
-  if(!['summary','cell','find','project','types','lint','icon','render','ingame','edit','diff','prefab-extract','prefab-place','generators','check','compile','playtest','icon-diff','resize','storeys'].includes(command)) throw new Error('Unknown command');
+  if(!['summary','cell','find','project','types','lint','icon','render','ingame','edit','diff','prefab-extract','prefab-place','generators','check','compile','playtest','icon-diff','resize','storeys','levels'].includes(command)) throw new Error('Unknown command');
   const opts=options(args);
   if(command==='icon-diff') {
     if(!opts.before || !opts.after) throw new Error('--before and --after are required (a .dmi path or none)');
@@ -263,19 +269,21 @@ try {
     result={schemaVersion:1,provenance:{map:opts.map,sha256:input.sha256,dme:renderer.project.dme,truthLayer:'authored-source+native-type-tree',profile},data:{...found,image,
       limitations:['Spawn targets are read from var source text, not by running the generator; whether its code uses that var is not proven.','Generators made at runtime by other code (events, map metadata, ecology) are not listed.']}};
   }
-  else if(command==='storeys') {
+  else if(command==='storeys' || command==='levels') {
     if(!opts.map) throw new Error('--map is required'); if(!dme) throw new Error('--dme is required');
-    if(!opts.out || !/\.json$/i.test(opts.out)) throw new Error('--out must name a .json file');
-    let exists=false; try { exists=!!(await lstat(opts.out)); } catch {} if(exists) throw new Error(`${opts.out} exists`);
+    if(!opts.apply && !opts.out) throw new Error('--out is required unless --apply');
+    if(opts.out!==undefined) {
+      if(!/\.json$/i.test(opts.out)) throw new Error('--out must name a .json file');
+      let exists=false; try { exists=!!(await lstat(opts.out)); } catch {} if(exists) throw new Error(`${opts.out} exists`);
+    }
     if(opts.profile!==undefined&&opts['profile-file']!==undefined) throw new Error('Use --profile or --profile-file, not both');
     let profile=opts.profile??'civ13';
     if(opts['profile-file']!==undefined) { const file=await readProjectFile(opts.root,opts['profile-file']); try { profile=resolveStoreyProfile(JSON.parse(file.text.replace(/^\uFEFF/,''))); } catch(e) { throw new Error(`--profile-file ${opts['profile-file']}: ${e.message}`); } }
     else if(!STOREY_PROFILES[profile]) throw new Error(`--profile must be one of ${Object.keys(STOREY_PROFILES).join(', ')}`);
-    const surface=integer(opts.surface,'surface');
-    const levels=opts.levels!==undefined?String(opts.levels).split(',').map(v=>integer(v.trim(),'levels')):undefined;
-    const below=opts.below!==undefined?String(opts.below).split(',').map(v=>integer(v.trim(),'below')):undefined;
+    const surface=opts.surface!==undefined||command==='storeys'?integer(opts.surface,'surface'):undefined;
     const renderer=await loadRenderer({root:opts.root,dme:opts.dme,binDir:opts.byond,treeFile:opts.tree});
     const {tree,defines}=renderer, sourceLine=renderer.project.sourceLine, unresolved=new Set();
+    const define=name=>{ const body=defines.get(name); return typeof body==='string'?body.trim().replace(/^\((.*)\)$/,'$1'):null; };
     const value=(p,name)=>{
       if(!tree.has(p)) { unresolved.add(`${p} (unknown type)`); return null; }
       const r=resolveVar(tree.lookupVar(p,name),sourceLine,defines);
@@ -287,13 +295,33 @@ try {
     };
     const isA=(p,b)=>{ if(!tree.has(p)) { unresolved.add(`${p} (unknown type)`); return false; } return tree.isA(p,b); };
     const input=await readProjectFile(opts.root,opts.map), map=parseDmm(input.text.replace(/^\uFEFF/,''));
-    const define=name=>{ const body=defines.get(name); return typeof body==='string'?body.trim().replace(/^\((.*)\)$/,'$1'):null; };
-    const plan=planStoreys(map,{surface,levels,below,profile,facts:{isA,value,define},base:input.sha256});
-    await writeFile(opts.out,JSON.stringify(plan.patch,null,1)+'\n',{flag:'wx'});
-    result={schemaVersion:1,provenance:{map:opts.map,sha256:input.sha256,dme:renderer.project.dme,truthLayer:'authored-source+native-type-tree',profile:opts['profile-file']?{file:opts['profile-file'],extends:profile.extends}:profile},data:{out:opts.out,resize:plan.resize,...plan.report,
+    const profileOut=opts['profile-file']?{file:opts['profile-file'],extends:profile.extends}:profile;
+    const facts={isA,value,define};
+    let plan, steps, next, limitations;
+    if(command==='storeys') {
+      const levels=opts.levels!==undefined?String(opts.levels).split(',').map(v=>integer(v.trim(),'levels')):undefined;
+      const below=opts.below!==undefined?String(opts.below).split(',').map(v=>integer(v.trim(),'below')):undefined;
+      plan=planStoreys(map,{surface,levels,below,profile,facts,base:input.sha256});
+      steps=[{edit:plan.patch},{resize:plan.resize}];
+      next=[`diff --map ${opts.map} --patch ${opts.out??'PATCH.json'}`,`edit --map ${opts.map} --patch ${opts.out??'PATCH.json'} --apply`,`resize --map ${opts.map} --max-z ${plan.resize.maxZ}${plan.resize.offsetZ?` --offset-z ${plan.resize.offsetZ}`:''} --apply`];
+      limitations=['Vars are read from type defaults and authored overrides; New()/Initialize() changes are not seen.','People, animals and anything listed in leftBehind stay on the upper levels and go with them when the levels are dropped.','Stairs keep their facing; stairsToNothing lists flights whose top has no floor.'];
+    } else {
+      if(opts['fill-area']!==undefined && !/^\/area(\/[A-Za-z0-9_]+)*$/.test(opts['fill-area'])) throw new Error('--fill-area must be an area type path');
+      plan=planLevels(map,{surface,profile,facts,fillArea:opts['fill-area']});
+      // The patch edits the resized map: its base is the map as the resize leaves it.
+      const resized=await stepMapFile({root:opts.root,map:opts.map,steps:[{resize:plan.resize}]});
+      plan.patch={base:resized.newSha256,...plan.patch};
+      steps=[{resize:plan.resize},{edit:plan.patch}];
+      next=[`resize --map ${opts.map} --max-z ${plan.resize.maxZ} --fill "${plan.resize.fill.join(',')}" --apply`,`edit --map ${opts.map} --patch ${opts.out??'PATCH.json'} --apply`,`then, to fold the levels back: storeys --map ${opts.map} --surface ${plan.report.surface} --apply`];
+      limitations=['Vars are read from type defaults and authored overrides; New()/Initialize() changes are not seen.','The lifted levels are for editing: fold them back with storeys before committing the map.','Anything listed in kept stays on the surface; folding back leaves it as it is.'];
+    }
+    if(opts.out!==undefined) await writeFile(opts.out,JSON.stringify(plan.patch,null,1)+'\n',{flag:'wx'});
+    const applied=opts.apply?await stepMapFile({root:opts.root,map:opts.map,steps,apply:true}):null;
+    result={schemaVersion:1,provenance:{map:opts.map,sha256:input.sha256,dme:renderer.project.dme,truthLayer:'authored-source+native-type-tree',profile:profileOut},data:{out:opts.out??null,resize:plan.resize,...plan.report,
+      applied:applied?{newSha256:applied.newSha256,steps:applied.steps.map(({kind,changes,after})=>({kind,...(changes!==undefined?{changes}:{}),...(after?{after}:{})}))}:null,
       unresolved:[...unresolved].sort().slice(0,100),unresolvedCount:unresolved.size,
-      next:[`diff --map ${opts.map} --patch ${opts.out}`,`edit --map ${opts.map} --patch ${opts.out} --apply`,`resize --map ${opts.map} --max-z ${plan.resize.maxZ}${plan.resize.offsetZ?` --offset-z ${plan.resize.offsetZ}`:''} --apply`],
-      limitations:['Vars are read from type defaults and authored overrides; New()/Initialize() changes are not seen.','People, animals and anything listed in leftBehind stay on the upper levels and go with them when the levels are dropped.','Stairs keep their facing; stairsToNothing lists flights whose top has no floor.']}};
+      next:applied?(command==='levels'?[`edit the levels, then: storeys --map ${opts.map} --surface ${plan.report.surface} --apply`]:[]):next,
+      limitations}};
   }
   else if(command==='check') {
     if(!opts.map) throw new Error('--map is required'); if(!opts.contract) throw new Error('--contract is required');

@@ -32,6 +32,14 @@ Pass `--tree FILE` instead of `--byond` to reuse a saved type tree.
 
 Never hand-edit a large map's grid or use another tool to rewrite it.
 
+## Editing a storey map level by level
+
+`levels --apply` lifts each storey of a storey map's surface onto its own new
+level; edit those levels, then `storeys --surface <surface> --apply` folds
+them back. Untouched tiles come back with the same stack. Check `kept` (left
+on the surface) in the report, and never commit the lifted map: fold it back
+first.
+
 ## What a result proves
 
 - `render` draws authored source and type defaults, not what a player sees.

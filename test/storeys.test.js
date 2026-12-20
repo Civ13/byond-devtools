@@ -1,8 +1,11 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
+import os from 'node:os'; import path from 'node:path';
+import { stepMapFile } from '../src/edit-project.js';
 import { parseDmm } from '../src/dmm.js';
 import { planEdit } from '../src/edit.js';
 import { planResize } from '../src/resize.js';
-import { planStoreys, StoreysError } from '../src/storeys.js';
+import { planLevels, planStoreys, StoreysError } from '../src/storeys.js';
 
 // Three levels: the surface (z1), a first floor (z2) and a second (z3).
 const DICT = [
@@ -42,9 +45,13 @@ const PARENTS = {
   '/turf/grass': '/turf', '/turf/floor/wood': '/turf', '/turf/sky': '/turf', '/turf/wall/wood': '/turf', '/turf/wall/stone': '/turf',
   '/area/out': '/area', '/area/house': '/area', '/area/deck': '/area',
   '/obj/covers/stairs': '/obj/covers', '/obj/structure/multiz/ladder': '/obj/structure/multiz', '/obj/structure/multiz': '/obj/structure',
-  '/obj/structure/table': '/obj/structure', '/obj/structure/wild/bush': '/obj/structure/wild', '/obj/structure/wild': '/obj/structure',
+  '/obj/structure/table': '/obj/structure', '/obj/structure/bookcase': '/obj/structure', '/obj/structure/wild/bush': '/obj/structure/wild', '/obj/structure/wild': '/obj/structure',
   '/obj/item/gun': '/obj/item', '/obj/machinery/washer': '/obj/machinery', '/obj/machinery': '/obj', '/obj/roof': '/obj', '/obj/covers': '/obj', '/obj/structure': '/obj', '/obj/item': '/obj',
   '/obj/effect/landmark': '/obj/effect', '/obj/effect': '/obj', '/mob/cat': '/mob',
+  '/obj/structure/loft': '/obj/structure', '/obj/structure/loft/built': '/obj/structure/loft', '/obj/structure/loft/built/roof_top': '/obj/structure/loft/built',
+  '/obj/structure/loft/wall': '/obj/structure/loft', '/obj/structure/loft/wall/built': '/obj/structure/loft/wall', '/obj/structure/loft/wall/built/stone': '/obj/structure/loft/wall/built',
+  '/obj/structure/loft_stairs': '/obj/structure', '/obj/structure/loft_stairs/built': '/obj/structure/loft_stairs', '/obj/structure/loft_stairs/upper_ladder': '/obj/structure/loft_stairs',
+  '/obj/effect/decal/cleanable/blood': '/obj/effect/decal', '/obj/effect/decal': '/obj/effect',
 };
 const VALUES = {
   '/turf/floor/wood': { icon: "'icons/floor.dmi'", icon_state: '"wood"' },
@@ -53,7 +60,10 @@ const VALUES = {
   '/obj/covers/stairs': { stairs: 'TRUE', icon: "'icons/stairs.dmi'", icon_state: '"wood_stairs"', name: '"stairs"' },
   '/obj/structure/multiz/ladder': { icon: "'icons/ladder.dmi'", icon_state: '"ladder"', istop: 'FALSE' },
   '/obj/structure/table': { opacity: '0' },
+  '/obj/structure/bookcase': { opacity: '1' },
   '/area/deck': { location: '1' },
+  '/obj/structure/loft': { storey: '1', invisibility: '30' },
+  '/obj/structure/loft_stairs': { storey: '1', from_storey: '0' },
 };
 const facts = (defines = {}) => ({
   isA(p, base) { for (let t = p; t; t = PARENTS[t]) if (t === base) return true; return false; },
@@ -86,7 +96,7 @@ test('folds upper levels into storeys of the surface by the migration rules', ()
   assert.equal(stack(m, 2, 1)[0], "/obj/structure/loft_stairs/built{icon = 'icons/stairs.dmi'; icon_state = \"wood_stairs\"; dir = 1; name = \"stairs\"}");
   // One roof per column comes down; landmarks come down; people stay and are reported.
   assert.equal(stack(m, 1, 1)[0], '/obj/roof');
-  assert.equal(stack(m, 3, 1)[1], '/obj/effect/landmark{name = "spawn"}');
+  assert.equal(stack(m, 3, 1)[0], '/obj/effect/landmark{name = "spawn"}');
   const r = plan.report;
   assert.deepEqual([r.floors, r.rooftops, r.walls, r.ladders, r.fittings, r.items, r.landmarks, r.surfaceWays, r.roofs], [2, 7, 2, 0, 3, 2, 1, 2, 1]);
   assert.deepEqual(r.leftBehind.map(l => [l.x, l.y, l.z, l.atom, l.why]), [[1, 2, 2, '/mob/cat', 'not moved'], [1, 3, 3, '/obj/structure/wild/bush', 'not a fitting']]);
@@ -177,7 +187,7 @@ const PS_PARENTS = {
   '/turf/closed/mineral/stone': '/turf/closed/mineral', '/turf/closed/mineral': '/turf/closed', '/turf/closed/wall/stone': '/turf/closed/wall', '/turf/closed/wall': '/turf/closed',
   '/turf/closed/indestructible/black': '/turf/closed/indestructible', '/turf/closed/indestructible': '/turf/closed', '/turf/closed': '/turf',
   '/area/cavesgen': '/area', '/area/fortress': '/area', '/area/surface': '/area',
-  '/obj/structure/ladder': '/obj/structure', '/obj/structure/stairs': '/obj/structure', '/obj/structure/table': '/obj/structure', '/obj/structure': '/obj',
+  '/obj/structure/ladder': '/obj/structure', '/obj/structure/stairs': '/obj/structure', '/obj/structure/table': '/obj/structure', '/obj/structure/bookcase': '/obj/structure', '/obj/structure': '/obj',
   '/obj/item/ingot': '/obj/item', '/obj/item': '/obj', '/mob/living/cat': '/mob/living', '/mob/living': '/mob',
 };
 const PS_VALUES = {
@@ -286,4 +296,126 @@ test('a game profile refuses unknown keys, bad shapes and a missing base', () =>
   assert.throws(() => plan({ extends: 'civ13', open: '/turf/sky' }), /open must be a list of type paths/);
   assert.throws(() => plan({ extends: 'civ13', hideLevels: [] }), /hideLevels must be a list/);
   assert.throws(() => plan({ extends: 'ps13', kind: 'loft' }), /kind is not one ps13 has/);
+});
+
+// Levels from storeys: the folded map lifted back onto levels, and folded again.
+const cells = text => { const m = parseDmm(text), out = []; for (let z = 1; z <= m.world.maxZ; z++) for (let y = 1; y <= m.world.maxY; y++) for (let x = 1; x <= m.world.maxX; x++) out.push(`${x},${y},${z}: ${stack(m, x, y, z).join(',')}`); return out; };
+const fold = (src, surface = 1) => { const plan = planStoreys(parseDmm(src), { surface, facts: facts() }); return planResize(planEdit(src, plan.patch).text, plan.resize).text; };
+const unfold = (src, options = {}) => { const plan = planLevels(parseDmm(src), { facts: facts(), ...options }); return { plan, text: planEdit(planResize(src, plan.resize).text, plan.patch).text }; };
+
+test('lifts storeys onto levels without their storey vars (keeping their layer), and folding them again gives every tile back', () => {
+  const folded = fold(SRC);
+  const { plan, text } = unfold(folded);
+  assert.deepEqual(plan.resize, { maxZ: 3, fill: ['/turf/sky', '/area/house'] });
+  assert.deepEqual(plan.report.levels, [2, 3]);
+  assert.equal(plan.report.normalised, 0);
+  assert.equal(plan.report.keptCount, 0);
+  const m = parseDmm(text);
+  assert.equal(m.world.maxZ, 3);
+  // The surface keeps its own things: the stairs from the ground, the column's roof, landmarks.
+  assert.deepEqual(stack(m, 2, 3), ['/turf/floor/wood', '/area/house']);
+  // Storey 1 and 2 stand on their own levels, drawn as editors draw anything.
+  assert.deepEqual(stack(m, 2, 3, 2), ["/obj/structure/loft/built{icon = 'icons/floor.dmi'; icon_state = \"wood\"; invisibility = 0}", '/obj/structure/table{dir = 4; layer = 9.15}', '/obj/item/gun{name = "rifle"; layer = 9.2}', '/turf/sky', '/area/house']);
+  assert.deepEqual(stack(m, 2, 3, 3), ["/obj/structure/loft/built/roof_top{icon = 'icons/floor.dmi'; icon_state = \"wood\"; invisibility = 0}", '/obj/machinery/washer{name = "washer"; layer = 9.15}', '/turf/sky', '/area/house']);
+  // Folding the levels again is the folded map, tile for tile.
+  assert.deepEqual(cells(fold(text)), cells(folded));
+});
+
+test('a turf painted on a lifted level folds by the level rules; ways from the ground stay', () => {
+  const folded = fold(SRC);
+  const { text } = unfold(folded);
+  const m = parseDmm(text);
+  // Paint a stone wall on storey 1 over open air, and a wooden floor on storey 2 beside the roof top.
+  const patch = { edits: [
+    { x: 3, y: 3, z: 2, expect: stack(m, 3, 3, 2), set: ['/turf/wall/stone', '/area/house'] },
+    { x: 3, y: 1, z: 3, expect: stack(m, 3, 1, 3), set: ['/turf/floor/wood', '/area/house'] },
+  ] };
+  const edited = planEdit(text, patch).text;
+  const back = parseDmm(fold(edited));
+  assert.equal(back.world.maxZ, 1);
+  assert.ok(stack(back, 3, 3).includes('/obj/structure/loft/wall/built/stone{icon = \'icons/walls.dmi\'; icon_state = "stone"}'));
+  assert.ok(stack(back, 3, 1).some(a => a.startsWith('/obj/structure/loft/built/roof_top{icon = \'icons/floor.dmi\'; icon_state = "wood"; storey = 2')));
+  // The ladder up from the ground stayed on the surface all along.
+  assert.equal(stack(back, 3, 2)[0], "/obj/structure/loft_stairs/upper_ladder{icon = 'icons/ladder.dmi'; icon_state = \"ladder\"}");
+});
+
+test('keeps on the surface what folding back would change, and refuses what it cannot lift', () => {
+  const src = `"a" = (/obj/structure/loft/built{storey = 1},/obj/structure/table{storey_fitting = 1; invisibility = 99},/obj/structure/loft/built{storey = -1; hide_level = 35; invisibility = 35},/obj/structure/table{layer = 9.15; storey_fitting = 2; invisibility = 31},/obj/effect/decal/cleanable/blood{invisibility = 30; layer = 9.05},/turf/floor/wood,/area/out)
+(1,1,1) = {"
+a
+"}
+`;
+  const { plan, text } = unfold(src);
+  assert.equal(plan.report.keptCount, 3);
+  assert.deepEqual(plan.report.kept.map(k => k.why), ["storey vars differ from storey 1's", "storey vars differ from storey 1's", 'under the surface']);
+  assert.equal(plan.report.fittings, 1);
+  assert.equal(plan.report.decals, 1);
+  assert.equal(plan.report.normalised, 1);
+  const m = parseDmm(text);
+  assert.deepEqual(stack(m, 1, 1, 2), ['/obj/effect/decal/cleanable/blood{layer = 9.05}', '/turf/sky', '/area/out']);
+  assert.deepEqual(stack(m, 1, 1, 3), ['/obj/structure/table{layer = 9.15}', '/turf/sky', '/area/out']);
+  assert.throws(() => planLevels(parseDmm(SRC), { facts: facts() }), /No storeys on the surface/);
+  assert.throws(() => planLevels(parseDmm(SRC), { surface: 1, facts: facts() }), /must be the top level/);
+  assert.throws(() => planLevels(parseDmm(src), { facts: facts(), profile: 'ps13' }), /keep their authored levels/);
+  assert.throws(() => planLevels(parseDmm(src), { facts: facts(), fillArea: '/turf/sky' }), /not an area/);
+});
+
+test('stairs between storeys go up with the storey they climb from and come back the same', () => {
+  const src = `${DICT}
+(1,1,1) = {"
+h
+h
+"}
+(1,1,2) = {"
+h
+s
+"}
+(1,1,3) = {"
+h
+o
+"}
+`;
+  const folded = fold(src);
+  const { plan, text } = unfold(folded);
+  assert.equal(plan.report.ways, 1);
+  const m = parseDmm(text);
+  assert.equal(stack(m, 1, 1, 2)[0], "/obj/structure/loft_stairs/built{icon = 'icons/stairs.dmi'; icon_state = \"wood_stairs\"; dir = 1; name = \"stairs\"; layer = 9.15}");
+  assert.deepEqual(cells(fold(text)), cells(folded));
+});
+
+test('an opaque fitting comes back with the same text', () => {
+  const src = `${DICT}
+"B" = (/obj/structure/bookcase{name = "shelf"},/turf/floor/wood,/area/deck)
+(1,1,1) = {"
+h
+"}
+(1,1,2) = {"
+B
+"}
+`;
+  const folded = fold(src);
+  assert.ok(stack(parseDmm(folded), 1, 1).includes('/obj/structure/bookcase{name = "shelf"; opacity = 0; storey_fitting = 1; invisibility = 30; layer = 9.15}'));
+  const { plan, text } = unfold(folded);
+  assert.equal(plan.report.normalised, 0);
+  assert.deepEqual(cells(fold(text)), cells(folded));
+});
+
+test('stepMapFile lifts and folds back in one atomic write each, checking each patch base', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'storey-steps-'));
+  try {
+    const folded = fold(SRC);
+    await writeFile(path.join(dir, 'm.dmm'), folded);
+    const plan = planLevels(parseDmm(folded), { facts: facts() });
+    const resized = await stepMapFile({ root: dir, map: 'm.dmm', steps: [{ resize: plan.resize }] });
+    assert.equal(resized.applied, false);
+    assert.equal(await readFile(path.join(dir, 'm.dmm'), 'utf8'), folded);
+    await assert.rejects(stepMapFile({ root: dir, map: 'm.dmm', steps: [{ resize: plan.resize }, { edit: { base: 'f'.repeat(64), ...plan.patch } }], apply: true }), /patch was made for/);
+    const lift = await stepMapFile({ root: dir, map: 'm.dmm', steps: [{ resize: plan.resize }, { edit: { base: resized.newSha256, ...plan.patch } }], apply: true });
+    assert.deepEqual(lift.steps.map(st => st.kind), ['resize', 'edit']);
+    const lifted = await readFile(path.join(dir, 'm.dmm'), 'utf8');
+    assert.equal(parseDmm(lifted).world.maxZ, 3);
+    const back = planStoreys(parseDmm(lifted), { surface: 1, facts: facts(), base: lift.newSha256 });
+    await stepMapFile({ root: dir, map: 'm.dmm', steps: [{ edit: back.patch }, { resize: back.resize }], apply: true });
+    assert.deepEqual(cells(await readFile(path.join(dir, 'm.dmm'), 'utf8')), cells(folded));
+  } finally { await rm(dir, { recursive: true, force: true }); }
 });
