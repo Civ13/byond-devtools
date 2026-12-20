@@ -15,7 +15,8 @@
  *   - the lower end of a ladder or stairs between levels (istop FALSE) becomes a ladder to the
  *     storey over it (/obj/structure/loft_stairs/upper_ladder) in its look; the upper end goes;
  *   - another structure or a machine becomes a fitting of storey s, an item lies on storey s's floor, a
- *     decal lies on its boards, a landmark (a spawn point) comes down to the surface tile;
+ *     decal (or one of the profile's extra `decals`) lies on its boards, a landmark (a spawn point)
+ *     comes down to the surface tile, keeping its overrides;
  *   - roofs fold into one roof on the surface tile (the highest kind), people and other
  *     movables are not moved and are listed in the report as left behind with their level.
  * The surface's own cover stairs under open air and lower ladder ends become storey stairs and
@@ -50,6 +51,8 @@ export const STOREY_PROFILES = Object.freeze({
     machinery: '/obj/machinery',
     item: '/obj/item',
     decal: '/obj/effect/decal',
+    // More decal roots a game lays on its storeys' boards (floor trims and markings), beside `decal`.
+    decals: [],
     landmark: '/obj/effect/landmark',
     // Storey pieces (floors, walls) and ways between storeys (stairs, ladders): planLevels lifts
     // these back onto levels, and planStoreys carries any it finds up there to its storey.
@@ -310,7 +313,7 @@ export function planStoreys(map, { surface, levels, below, facts, profile = 'civ
           report.items++;
           continue;
         }
-        if (isA(p, P.decal)) {
+        if (isA(p, P.decal) || anyA(p, P.decals ?? [])) {
           added.push(atom(p, [...own(r, P.decalLayer), ['invisibility', hide(s)], ['layer', P.decalLayer]]));
           report.decals++;
           continue;
@@ -530,7 +533,7 @@ export function planLevels(map, { surface, facts, profile = 'civ13', fillArea, b
     if (isA(p, P.piece)) return { kind: 'pieces', s: numOf(raw, 'storey') ?? 1 };
     if (isA(p, P.way)) return { kind: 'ways', s: numOf(raw, 'from_storey') ?? 0 };
     if (isA(p, P.item) && asNumber(own.get('loft_item'))) return { kind: 'items', s: storeyOfHide(own.get('invisibility')) };
-    if (isA(p, P.decal) && own.has('invisibility') && same(own.get('layer'), P.decalLayer)) return { kind: 'decals', s: storeyOfHide(own.get('invisibility')) };
+    if ((isA(p, P.decal) || anyA(p, P.decals ?? [])) && own.has('invisibility') && same(own.get('layer'), P.decalLayer)) return { kind: 'decals', s: storeyOfHide(own.get('invisibility')) };
     if (own.has('storey_fitting') && (isA(p, P.structure) || (P.machinery && isA(p, P.machinery))) && !anyA(p, P.notFittings)) return { kind: 'fittings', s: asNumber(own.get('storey_fitting')) };
     return null;
   };

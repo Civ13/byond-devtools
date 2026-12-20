@@ -432,7 +432,9 @@ cap (for example decks with maintenance storeys between them):
 ```
 
 Only keys the base profile has can be overridden, each in the same shape (a type path, a list
-of type paths, a number, or `inside`); anything else is refused. The report's provenance names
+of type paths, a number, or `inside`); anything else is refused. `civ13`'s `decals` (empty by
+default) names more decal roots beside `decal`, such as a game's floor trims, which are then laid
+on the storey's boards like decals. The report's provenance names
 the file and its base.
 
 `storeys --apply` does the edit and the resize in one atomic write instead (`--out` is then
