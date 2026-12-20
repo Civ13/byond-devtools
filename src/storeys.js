@@ -90,6 +90,42 @@ export const STOREY_PROFILES = Object.freeze({
   }),
 });
 
+/**
+ * A game's own storey profile: `{ "extends": "civ13" | "ps13", ...overrides }`, as JSON from the
+ * game's repository (`storeys --profile-file`). Each override must be a key the base profile has,
+ * of the same shape (a type path, a list of type paths, a number, or the `inside` object); a
+ * longer `hideLevels` list lifts the storey cap for that game. Returns a frozen profile.
+ */
+export function resolveStoreyProfile(spec) {
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) throw new StoreysError('A storey profile must be an object');
+  const baseName = spec.extends;
+  const base = STOREY_PROFILES[baseName];
+  if (!base) throw new StoreysError(`A storey profile must extend one of ${Object.keys(STOREY_PROFILES).join(', ')}`);
+  const isPath = v => typeof v === 'string' && /^\/[A-Za-z0-9_/]+$/.test(v);
+  const out = { ...base, extends: baseName };
+  for (const [key, value] of Object.entries(spec)) {
+    if (key === 'extends' || key === 'name' || key === 'description') continue;
+    if (key === 'kind' && value === base.kind) continue;
+    if (!(key in base) || key === 'kind') throw new StoreysError(`Profile key ${key} is not one ${baseName} has`);
+    const was = base[key];
+    if (key === 'hideLevels') {
+      if (!Array.isArray(value) || !value.length || value.length > 64 || !value.every(Number.isSafeInteger)) throw new StoreysError('hideLevels must be a list of 1-64 whole numbers');
+    } else if (Array.isArray(was)) {
+      if (!Array.isArray(value) || value.length > 64 || !value.every(isPath)) throw new StoreysError(`${key} must be a list of type paths`);
+    } else if (typeof was === 'number') {
+      if (typeof value !== 'number' || !Number.isFinite(value)) throw new StoreysError(`${key} must be a number`);
+    } else if (typeof was === 'string') {
+      if (!isPath(value)) throw new StoreysError(`${key} must be a type path`);
+    } else if (key === 'inside') {
+      if (value !== null && (typeof value !== 'object' || typeof value.var !== 'string' || typeof value.define !== 'string' || Object.keys(value).length !== 2)) throw new StoreysError('inside must be null or { "var", "define" }');
+    } else {
+      throw new StoreysError(`Profile key ${key} cannot be overridden`);
+    }
+    out[key] = Array.isArray(value) ? Object.freeze([...value]) : value && typeof value === 'object' ? Object.freeze({ ...value }) : value;
+  }
+  return Object.freeze(out);
+}
+
 /** Override text of an atom, without braces, or ''. */
 function overridesOf(raw) {
   const i = raw.indexOf('{');
@@ -112,11 +148,11 @@ function atom(path, pairs) {
  * Returns {patch, resize: {maxZ, offsetZ?}, report}.
  */
 export function planStoreys(map, { surface, levels, below, facts, profile = 'civ13', base } = {}) {
-  const P = STOREY_PROFILES[profile];
+  const P = typeof profile === 'string' ? STOREY_PROFILES[profile] : resolveStoreyProfile(profile);
   if (!P) throw new StoreysError(`Unknown profile ${profile}`);
   if (!facts?.isA || !facts?.value) throw new StoreysError('Type facts are required');
   if (P.kind === 'rock') return planRockStoreys(map, { surface, levels, below, facts, P, base });
-  if (below?.length) throw new StoreysError(`Profile ${profile} does not fold levels under the surface`);
+  if (below?.length) throw new StoreysError(`Profile ${typeof profile === 'string' ? profile : profile.extends} does not fold levels under the surface`);
   if (map.diagnostics?.length) throw new StoreysError('Map has parser diagnostics');
   const maxZ = map.world.maxZ;
   if (!Number.isSafeInteger(surface) || surface < 1 || surface > maxZ) throw new StoreysError(`Surface level ${surface} is not in the map (1-${maxZ})`);
