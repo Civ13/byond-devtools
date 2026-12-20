@@ -69,3 +69,39 @@ export async function resizeMapFile({ root, map, spec, apply = false }) {
   await replaceAtomically(input, out, newSha256);
   return { ...report, applied: true };
 }
+
+/**
+ * Edits and resizes in one write, in the order given: steps are {edit: patch} or {resize: spec}.
+ * Each patch's base must be the sha256 of the map as the steps before it leave it (the file's
+ * own hash for the first step). Dry run unless apply; the one write is atomic like edits.
+ * Returns {applied, map, baseSha256, newSha256, steps: [{kind, baseSha256, newSha256, ...report}]}.
+ */
+export async function stepMapFile({ root, map, steps, apply = false }) {
+  if (!Array.isArray(steps) || !steps.length) throw new EditError('No steps');
+  const input = await readProjectBytes(root, map);
+  const bom = input.data.subarray(0, 3).equals(BOM);
+  const bytesOf = text => Buffer.concat([bom ? BOM : Buffer.alloc(0), Buffer.from(text, 'utf8')]);
+  let text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bom ? input.data.subarray(3) : input.data);
+  let sha = input.sha256;
+  const done = [];
+  for (const [i, step] of steps.entries()) {
+    let plan, kind;
+    if (step?.edit) {
+      kind = 'edit';
+      if (step.edit.base !== undefined && step.edit.base !== sha) throw new EditError(`Step ${i}: the patch was made for ${step.edit.base}, the map is ${sha} at this step`);
+      if (!step.edit.edits?.length) { done.push({ kind, baseSha256: sha, newSha256: sha, changes: [] }); continue; }
+      plan = planEdit(text, step.edit);
+    } else if (step?.resize) {
+      kind = 'resize';
+      plan = planResize(text, step.resize);
+    } else throw new EditError(`Step ${i} is neither an edit nor a resize`);
+    const { text: next, inverse: _inverse, ...rest } = plan;
+    const newSha256 = sha256(bytesOf(next));
+    done.push({ kind, baseSha256: sha, newSha256, ...(kind === 'edit' ? { changes: rest.changes.length, newKeys: rest.newKeys, orphanedKeys: rest.orphanedKeys } : rest) });
+    text = next; sha = newSha256;
+  }
+  const report = { applied: false, map: input.relative.split(path.sep).join('/'), baseSha256: input.sha256, newSha256: sha, steps: done };
+  if (!apply) return report;
+  if (sha !== input.sha256) await replaceAtomically(input, bytesOf(text), sha);
+  return { ...report, applied: true };
+}
