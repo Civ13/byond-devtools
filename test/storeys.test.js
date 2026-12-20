@@ -253,3 +253,24 @@ test('resize offsetZ drops the lowest levels', () => {
   assert.deepEqual(r.offset, { x: 0, y: 0, z: -2 });
   assert.equal(r.croppedCells, 12);
 });
+
+test('a game profile from JSON extends a built-in one, and its hide levels set the storey cap', () => {
+  const custom = { extends: 'civ13', floor: '/obj/structure/deck/floor', hideLevels: [30, 31, 32, 33, 34, 35, 36] };
+  const plan = planStoreys(parseDmm(SRC), { surface: 1, facts: facts(), profile: custom });
+  const text = JSON.stringify(plan.patch);
+  assert.ok(text.includes('/obj/structure/deck/floor') && !text.includes('/obj/structure/loft/built"'));
+  const tall = [DICT, ...Array.from({ length: 7 }, (_, i) => `(1,1,${i + 1}) = {"\n${i ? 'ooo\nooo\nooo' : 'ggg\nggg\nggg'}\n"}`)].join('\n') + '\n';
+  assert.throws(() => planStoreys(parseDmm(tall), { surface: 1, facts: facts() }), /At most 5 storeys/);
+  assert.doesNotThrow(() => planStoreys(parseDmm(tall), { surface: 1, facts: facts(), profile: custom }));
+  assert.throws(() => planStoreys(parseDmm(SRC), { surface: 1, facts: facts(), profile: { extends: 'civ13', hideLevels: [30] } }), /At most 1 storeys/);
+});
+
+test('a game profile refuses unknown keys, bad shapes and a missing base', () => {
+  const plan = profile => planStoreys(parseDmm(SRC), { surface: 1, facts: facts(), profile });
+  assert.throws(() => plan({ floor: '/obj/x' }), /must extend one of civ13, ps13/);
+  assert.throws(() => plan({ extends: 'civ13', flooor: '/obj/x' }), /flooor is not one civ13 has/);
+  assert.throws(() => plan({ extends: 'civ13', floor: 'obj x' }), /floor must be a type path/);
+  assert.throws(() => plan({ extends: 'civ13', open: '/turf/sky' }), /open must be a list of type paths/);
+  assert.throws(() => plan({ extends: 'civ13', hideLevels: [] }), /hideLevels must be a list/);
+  assert.throws(() => plan({ extends: 'ps13', kind: 'loft' }), /kind is not one ps13 has/);
+});

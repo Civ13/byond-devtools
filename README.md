@@ -385,7 +385,8 @@ node src/cli.js render ... --z 2 --show-invisible --out storeys.png   # the stor
 ```
 
 - Level `surface + n` becomes storey `n`. `--levels` must be the levels straight above the
-  surface, up to the top of the map, so that they can be dropped (at most 5 storeys).
+  surface, up to the top of the map, so that they can be dropped (at most 5 storeys with
+  `civ13`; a game profile with more `hideLevels` allows more).
 - A floor turf or floor cover up there lays a loft floor where something roofs it over (a
   roof on that level, a floor on the level above, or an indoor area) and a rooftop where
   nothing does; a dense turf or wall cover lays a loft wall (wooden or stone) on a floor.
@@ -419,6 +420,20 @@ node src/cli.js resize ... --max-z 1 --offset-z -5 --apply
 - Every other movable (structures, machines, items, effects, landmarks, mobs) keeps its
   storey in its own `storey` var, as pieces do. Lava, water and chasms (`unsupported`) and
   the folded levels' areas (`areasDropped`) are reported, not carried.
+
+Any other game declares its own profile in its repository and passes it with
+`--profile-file` (instead of `--profile`). The file is JSON that extends a built-in profile
+and overrides its keys with the game's own types; a longer `hideLevels` list lifts the storey
+cap (for example decks with maintenance storeys between them):
+
+```json
+{ "extends": "civ13", "floor": "/obj/structure/storey/deck", "stairs": "/obj/structure/storey/stairs",
+  "open": ["/turf/space"], "hideLevels": [30, 31, 32, 33, 34, 35, 36] }
+```
+
+Only keys the base profile has can be overridden, each in the same shape (a type path, a list
+of type paths, a number, or `inside`); anything else is refused. The report's provenance names
+the file and its base.
 
 ## Generators
 
