@@ -21,8 +21,9 @@ import { encodePng, encodeApng } from './png.js';
 import { diffIcons } from './icon-diff.js';
 import { planLevels, planStoreys, resolveStoreyProfile, STOREY_PROFILES } from './storeys.js';
 import { checkRoomSet, ROOM_PROFILE_NAMES } from './rooms.js';
+import { generateRoomSet, RoomGenError } from './room-gen.js';
 import { writeFile, lstat, readFile } from 'node:fs/promises';
-const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon|render|ingame|edit|resize|diff|prefab-extract|prefab-place|generators|check|compile|playtest|icon-diff|storeys|levels|rooms> --root DIR --map FILE [--dme FILE]
+const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon|render|ingame|edit|resize|diff|prefab-extract|prefab-place|generators|check|compile|playtest|icon-diff|storeys|levels|rooms|room-plan> --root DIR --map FILE [--dme FILE]
   cell: --x N --y N --z N
   find: --type /path [--subtypes] [--limit N] [--offset N]
   project: --dme FILE (no --map needed)
@@ -77,6 +78,9 @@ const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon
           checks a planned or staged set (houses by storey, yards) against the room and setting rules: way in,
           way up, clear routes, furniture for each purpose, light, furnishing, hearths and chimneys, upgrades,
           power, water and outdoor settings; exit 3 on any break. Plan tiles: x east, y south from the top row
+  room-plan: --brief FILE.json [--out SET.json]   (no --root needed)
+          lays out and furnishes a house from {width, height, storeys: [purpose, ...], door, seed, upgrades}
+          and checks it with the rooms rules; the same brief and seed give the same set. Exit 3 when no layout passes
   icon-diff: --before FILE.dmi|none --after FILE.dmi|none [--out FILE.png] [--threshold N] [--force]   (no --root needed)
           state-by-state DMI comparison: added, removed and changed states (size, dirs, frames, delays,
           pixels); --out draws one row per changed state: before | after | heatmap
@@ -84,9 +88,9 @@ const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon
   playtest: --dme FILE --byond BIN [--map FILE] [--port N] [--minutes N] [--profile-procs] [--follow]
           RUNS THE GAME for you to join with Dream Seeker: temp folder, -safe, 127.0.0.1 only, no saves.
           Stops after --minutes (default 30) or Ctrl+C; reports runtime errors with source lines and the proc profile
-Apart from ingame and playtest, nothing runs DM code or touches a server. Only render/diff/prefab/generators/storeys/levels --out, edit --apply, resize --apply, storeys/levels --apply and edit --inverse-out write files.`;
+Apart from ingame and playtest, nothing runs DM code or touches a server. Only render/diff/prefab/generators/storeys/levels/room-plan --out, edit --apply, resize --apply, storeys/levels --apply and edit --inverse-out write files.`;
 function options(args) {
-  const opts = Object.create(null), allowed = new Set(['root','map','dme','x','y','z','type','subtypes','limit','offset','byond','tree','dmi','out','x1','y1','x2','y2','grid','areas','show-invisible','icon-size','force','patch','apply','inverse-out','profile','time-of-day','save-dump','dump','before','git-ref','pad','layers','prefab','mode','roots','contract','port','minutes','profile-procs','follow','after','threshold','interval-ms','max-x','max-y','max-z','offset-x','offset-y','offset-z','fill','base','data','joins','heights','heights-file','surface','levels','below','profile-file','set']);
+  const opts = Object.create(null), allowed = new Set(['root','map','dme','x','y','z','type','subtypes','limit','offset','byond','tree','dmi','out','x1','y1','x2','y2','grid','areas','show-invisible','icon-size','force','patch','apply','inverse-out','profile','time-of-day','save-dump','dump','before','git-ref','pad','layers','prefab','mode','roots','contract','port','minutes','profile-procs','follow','after','threshold','interval-ms','max-x','max-y','max-z','offset-x','offset-y','offset-z','fill','base','data','joins','heights','heights-file','surface','levels','below','profile-file','set','brief']);
   for (let i=0;i<args.length;i++) {
     const flag=args[i]; if (!flag.startsWith('--') || !allowed.has(flag.slice(2))) throw new Error(`Unknown option ${flag}`);
     const key=flag.slice(2); if (key in opts) throw new Error(`Duplicate option --${key}`);
@@ -113,7 +117,7 @@ async function contractChecker(opts, dme) {
 try {
   const [command,...args]=process.argv.slice(2);
   if(!command || command==='--help') { console.log(usage); process.exit(0); }
-  if(!['summary','cell','find','project','types','lint','icon','render','ingame','edit','diff','prefab-extract','prefab-place','generators','check','compile','playtest','icon-diff','resize','storeys','levels','rooms'].includes(command)) throw new Error('Unknown command');
+  if(!['summary','cell','find','project','types','lint','icon','render','ingame','edit','diff','prefab-extract','prefab-place','generators','check','compile','playtest','icon-diff','resize','storeys','levels','rooms','room-plan'].includes(command)) throw new Error('Unknown command');
   const opts=options(args);
   if(command==='rooms') {
     if(!opts.set) throw new Error('--set is required');
@@ -125,6 +129,18 @@ try {
     console.log(boundedJson({schemaVersion:1,provenance:{set:opts.set,profile:report.profile,truthLayer:'planned-set'},data:{...report,
       limitations:['Checks the set as described: it does not read a map or run game code, and film-only rules (sight lines, animation, held items, actor motion) are not checked.']}}));
     process.exit(report.passed?0:3);
+  }
+  if(command==='room-plan') {
+    if(!opts.brief) throw new Error('--brief is required');
+    const b=await readFile(opts.brief); if(b.length>64*1024) throw new Error(`${opts.brief}: larger than 64 KiB`);
+    const brief=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b).replace(/^\uFEFF/,''));
+    let plan;
+    try { plan=generateRoomSet(brief); }
+    catch(e) { if(!(e instanceof RoomGenError) || !e.problems.length) throw e; console.log(boundedJson({schemaVersion:1,data:{passed:false,message:e.message,problems:e.problems}})); process.exit(3); }
+    if(opts.out) await writeFile(opts.out,JSON.stringify(plan.set)+'\n',{flag:'wx'});
+    console.log(boundedJson({schemaVersion:1,provenance:{brief:opts.brief,profile:'civ13',truthLayer:'planned-set'},data:{passed:true,seed:plan.seed,attempt:plan.attempt,upgrades:plan.upgrades,...(opts.out?{out:opts.out}:{set:plan.set}),
+      limitations:['A plan only: nothing is placed in a map or a game, and no game code runs.']}}));
+    process.exit(0);
   }
   if(command==='icon-diff') {
     if(!opts.before || !opts.after) throw new Error('--before and --after are required (a .dmi path or none)');
