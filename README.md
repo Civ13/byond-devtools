@@ -588,6 +588,13 @@ node src/cli.js rooms --set set.json
 
 - `width` and `height` are the inside floor, 3 to 18 (at least 4 with stairs); up to 4 storeys, bottom first.
 - `upgrades: false` leaves out carpets and shutters.
+- `--house-plan timber` (or `stone`) also gives `data.housePlan.code`, a Civ13 house plan design code: a player
+  imports it on a design sheet, and pegs it out to build it. Roof supports are added where the walls do not
+  reach, clear of the furniture and the ways through, and a third storey gets a stone foundation. A plan has no
+  lamps, rugs, shutters, pipes or yard, and a sink becomes a barrel. If a layout has no room for its supports,
+  the next seed is tried; `data.seed` says which was used.
+- `scripts/house-catalogue.js --out FILE.json` writes the ready rooms behind Civ13's "Plan a room"
+  (`code/game/objects/room_plans.json` there). Civ13's own checks judge every plan in it.
 - Exit 3 when no layout passes, with the rules it broke. It plans only: nothing is written to a map.
 
 ## Agent API (MCP)

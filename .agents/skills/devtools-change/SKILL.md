@@ -20,6 +20,7 @@ hard rules.
 | Types and lint | `src/typetree.js` | DreamMaker `-o` from a temp probe |
 | Storeys, resize, prefabs | `src/storeys.js`, `src/resize.js`, `src/prefab.js` | through edit patches |
 | Room and setting rules | `src/rooms.js` | `rooms` in `src/cli.js` (reads a set JSON, writes nothing) |
+| Room set to Civ13 house plan code | `src/house-plan.js` | `room-plan --house-plan` and `scripts/house-catalogue.js` (after a generator change, regenerate Civ13's `room_plans.json`) |
 | Room generator | `src/room-gen.js` (checks its output with `src/rooms.js`) | `room-plan` in `src/cli.js` (`--out` writes a new set JSON) |
 | Game boots | - | `src/ingame.js`, `playtest` in `src/devrun-project.js` |
 | CLI / MCP / VS Code | - | `src/cli.js`, `src/mcp.js` (+ `mcp-extras.js`), `vscode/` |
