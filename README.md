@@ -571,7 +571,8 @@ node src/cli.js rooms --set cottage.json --profile-file my-game-rooms.json
 
 `room-plan` lays out and furnishes a house from a short brief and prints a room set that has already
 passed every rule above. It picks each storey's furniture from its purpose (`kitchen`, `living`,
-`bedroom`, `workshop`, `store`, `inn`, `hall`), carries stairs and chimneys up, plumbs a ground
+`bedroom`, `workshop`, `store`, `inn`, `hall`), lays it out in groups (tables with seats, racks in aisles,
+runs along the walls, a rug), carries stairs and chimneys up, plumbs a ground
 kitchen or inn, and lays the yard. No model is involved: the same brief and seed give the same house,
 and another seed gives another one.
 
