@@ -526,6 +526,47 @@ node src/cli.js edit  --root R --map maps/x.dmm --patch p.json --contract c.json
 - A static walk over authored tiles: `Bump()`, `CanPass()`, door locks, runtime spawns and
   stairs are not modelled. On Gaia a 242-step walk across z2 checks in under 2 s.
 
+## Room rules
+
+`rooms` checks a planned or staged set (houses storey by storey, and the yards around them)
+against the room and setting rules Civ13 uses for its showcase sets and planned rooms: a ground
+entrance onto a path, doors left in wall runs, stairs up to every storey with the opening above
+them, a clear walk to every door, stair and piece of furniture, the furniture each purpose needs,
+light, enough (and not too much) furnishing, hearths on outside walls with chimneys above, upgrades
+only where they fit (door styles, double doors, window rows, shutters, carpets, paintings), power
+(outlets in reach, fuse box, supply, ceiling lights by room size and a switch), water (sinks on a
+pipe and a drain), and outdoors (things that belong to the setting, clear paths and doorsteps,
+utilities in easements, loose goods against something, wild growth on open grass, sidewalks on a
+street). It reads no map and runs no game code; it is the check a room generator or a set builder
+runs before anything is placed.
+
+```json
+{ "kind": "byond-devtools-room-set", "schemaVersion": 1,
+  "houses": [{ "name": "the cottage", "box": [0, 0, 6, 5], "street": [[3, 6]], "electric": false, "links": [],
+    "levels": [{ "purpose": "workshop", "doors": [{ "x": 3, "y": 5 }], "windows": [[6, 2]],
+      "items": [{ "kind": "workbench", "x": 1, "y": 1 }, { "kind": "shelf", "x": 5, "y": 1 },
+                { "kind": "barrel", "x": 1, "y": 4 }, { "kind": "crate", "x": 5, "y": 4 }] }] }],
+  "yards": [] }
+```
+
+```sh
+node src/cli.js rooms --set cottage.json                     # exit 0: passes; exit 3: breaks listed
+node src/cli.js rooms --set cottage.json --profile-file my-game-rooms.json
+```
+
+- Plan tiles: x grows east and y grows south from the top row, as a drawing is laid out (not
+  BYOND map coordinates). `box` is the outer wall rectangle; `street` the path tiles outside it;
+  a stairs link `{kind, lower, cell, foot, top}` climbs from `foot` on storey `lower` to `top` on
+  the storey above. Each break is `{rule, where, storey, message, text}`, sorted by `text`.
+- Profiles hold everything game-specific: furniture kinds (role, blocks walking, icon and
+  state), door styles, purposes and the roles they need, outdoor settings and props, and the
+  reaches and spans. `civ13` is built in; `--profile-file` takes `{"extends": "civ13", ...}`
+  where object maps (furniture, doors, purposes, props, settings) merge by key and every other
+  key replaces.
+- Film-only rules (sight lines, animation, held items, actors' motion) stay with the video kit.
+  The port gives the same breaks as the video kit's Python checker on all 76 sets of the
+  Charlie's Inferno video and on 3,040 randomly broken copies of them.
+
 ## Agent API (MCP)
 
 `src/mcp.js` serves the same core as tools over the Model Context Protocol (stdio), for one
