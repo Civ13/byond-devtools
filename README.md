@@ -567,6 +567,29 @@ node src/cli.js rooms --set cottage.json --profile-file my-game-rooms.json
   The port gives the same breaks as the video kit's Python checker on all 76 sets of the
   Charlie's Inferno video and on 3,040 randomly broken copies of them.
 
+## Room plans
+
+`room-plan` lays out and furnishes a house from a short brief and prints a room set that has already
+passed every rule above. It picks each storey's furniture from its purpose (`kitchen`, `living`,
+`bedroom`, `workshop`, `store`, `inn`, `hall`), lays it out in groups (tables with seats, racks in aisles,
+runs along the walls, a rug), carries stairs and chimneys up, plumbs a ground
+kitchen or inn, and lays the yard. No model is involved: the same brief and seed give the same house,
+and another seed gives another one.
+
+```json
+{ "name": "the cottage", "width": 8, "height": 6, "storeys": ["kitchen", "bedroom"], "door": "S", "seed": "one" }
+```
+
+```sh
+node src/cli.js room-plan --brief brief.json                 # the set is in data.set
+node src/cli.js room-plan --brief brief.json --out set.json  # writes a new file, never overwrites
+node src/cli.js rooms --set set.json
+```
+
+- `width` and `height` are the inside floor, 3 to 18 (at least 4 with stairs); up to 4 storeys, bottom first.
+- `upgrades: false` leaves out carpets and shutters.
+- Exit 3 when no layout passes, with the rules it broke. It plans only: nothing is written to a map.
+
 ## Agent API (MCP)
 
 `src/mcp.js` serves the same core as tools over the Model Context Protocol (stdio), for one
