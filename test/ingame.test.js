@@ -151,3 +151,17 @@ test('maptext is written in its box when the dump carries the text', async () =>
   assert.deepEqual(at(2, 6), [255, 0, 0]); assert.deepEqual(at(3, 6), [0, 0, 0]); assert.deepEqual(at(6, 12), [255, 0, 0]); assert.deepEqual(at(2, 13), [0, 0, 0]);
   assert.deepEqual(render(scene({}), []).diagnostics, [{ code: 'not-modelled', detail: 'maptext', count: 1 }]);
 });
+
+test('an overlay with its own facing keeps it; a default-facing one turns with its parent', async () => {
+  const { renderIngame: render } = await import('../src/ingame-render.js');
+  // One 4x4 icon whose frame colour says which dir was asked for.
+  const seen = [];
+  const icon = { width: 4, height: 4, findState: () => ({}), frame: (state, dir) => { seen.push(dir); const p = new Uint8Array(64); for (let i = 0; i < 16; i++) p.set([dir * 10, 0, 0, 255], i * 4); return p; } };
+  const base = { icon: null, icon_state: '', dir: 2, layer: 3, plane: 0, pixel_x: 0, pixel_y: 0, pixel_w: 0, pixel_z: 0, color: null, alpha: 255, blend_mode: 0, appearance_flags: 0, invisibility: 0, overlays: [], underlays: [] };
+  const scene = (parentDir, overlayDir) => ({ region: [1, 1, 1, 1, 1], icon_size: 4, icons: [{}], plane_masters: [],
+    appearances: [{ ...base }, { ...base, icon: 1, dir: parentDir, overlays: [3] }, { ...base, icon: 1, dir: overlayDir, layer: -1, plane: -32767 }],
+    cells: [[1, 1, 1, 1, [[2, 0, 0, '/obj/thing']], '/turf']] });
+  const top = out => out.rgba[0];
+  assert.equal(top(render(scene(2, 1), [icon])), 10); // NORTH edge on a SOUTH turf stays NORTH
+  assert.equal(top(render(scene(4, 2), [icon])), 40); // a SOUTH overlay turns EAST with its parent
+});

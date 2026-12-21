@@ -216,7 +216,9 @@ export function renderIngame(dump, icons, { maxPixels = 16 * 1024 * 1024 } = {})
     else if (flags & RESET_TRANSFORM) affine = composeTransform(local, [1, 0, parent.flatX, 0, 1, parent.flatY]);
     else affine = composeTransform(local, parent.affine);
     const node = {
-      plane, layer, dir: parent ? parent.dir : a.dir,
+      // An overlay facing the default (SOUTH) turns with its parent; one given its own facing
+      // keeps it, as joined floor edges and corners do.
+      plane, layer, dir: parent && (a.dir == null || a.dir === 2) ? parent.dir : a.dir,
       matrix: parent && !(flags & RESET_COLOR) ? composeMatrix(mine, parent.matrix) : mine,
       affine, flatX: (parent ? parent.flatX : ctx.px) + ox, flatY: (parent ? parent.flatY : ctx.py) + oy,
       blend: a.blend_mode ? BLEND[a.blend_mode] ?? 'overlay' : parent ? parent.blend : 'overlay',
