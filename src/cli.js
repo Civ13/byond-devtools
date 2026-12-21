@@ -20,8 +20,9 @@ import { renderIngame } from './ingame-render.js';
 import { encodePng, encodeApng } from './png.js';
 import { diffIcons } from './icon-diff.js';
 import { planLevels, planStoreys, resolveStoreyProfile, STOREY_PROFILES } from './storeys.js';
+import { checkRoomSet, ROOM_PROFILE_NAMES } from './rooms.js';
 import { writeFile, lstat, readFile } from 'node:fs/promises';
-const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon|render|ingame|edit|resize|diff|prefab-extract|prefab-place|generators|check|compile|playtest|icon-diff|storeys|levels> --root DIR --map FILE [--dme FILE]
+const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon|render|ingame|edit|resize|diff|prefab-extract|prefab-place|generators|check|compile|playtest|icon-diff|storeys|levels|rooms> --root DIR --map FILE [--dme FILE]
   cell: --x N --y N --z N
   find: --type /path [--subtypes] [--limit N] [--offset N]
   project: --dme FILE (no --map needed)
@@ -72,6 +73,10 @@ const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon
           over it, without its storey vars, so it can be edited level by level; storeys --surface Z folds it back and
           gives every untouched tile its stack again. New levels are open air in one outdoor area (--fill-area);
           --apply does the resize and the edit in one atomic write, --out writes the patch for after the resize
+  rooms: --set FILE.json [--profile civ13 | --profile-file PROFILE.json]   (no --root needed)
+          checks a planned or staged set (houses by storey, yards) against the room and setting rules: way in,
+          way up, clear routes, furniture for each purpose, light, furnishing, hearths and chimneys, upgrades,
+          power, water and outdoor settings; exit 3 on any break. Plan tiles: x east, y south from the top row
   icon-diff: --before FILE.dmi|none --after FILE.dmi|none [--out FILE.png] [--threshold N] [--force]   (no --root needed)
           state-by-state DMI comparison: added, removed and changed states (size, dirs, frames, delays,
           pixels); --out draws one row per changed state: before | after | heatmap
@@ -81,7 +86,7 @@ const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon
           Stops after --minutes (default 30) or Ctrl+C; reports runtime errors with source lines and the proc profile
 Apart from ingame and playtest, nothing runs DM code or touches a server. Only render/diff/prefab/generators/storeys/levels --out, edit --apply, resize --apply, storeys/levels --apply and edit --inverse-out write files.`;
 function options(args) {
-  const opts = Object.create(null), allowed = new Set(['root','map','dme','x','y','z','type','subtypes','limit','offset','byond','tree','dmi','out','x1','y1','x2','y2','grid','areas','show-invisible','icon-size','force','patch','apply','inverse-out','profile','time-of-day','save-dump','dump','before','git-ref','pad','layers','prefab','mode','roots','contract','port','minutes','profile-procs','follow','after','threshold','interval-ms','max-x','max-y','max-z','offset-x','offset-y','offset-z','fill','base','data','joins','heights','heights-file','surface','levels','below','profile-file']);
+  const opts = Object.create(null), allowed = new Set(['root','map','dme','x','y','z','type','subtypes','limit','offset','byond','tree','dmi','out','x1','y1','x2','y2','grid','areas','show-invisible','icon-size','force','patch','apply','inverse-out','profile','time-of-day','save-dump','dump','before','git-ref','pad','layers','prefab','mode','roots','contract','port','minutes','profile-procs','follow','after','threshold','interval-ms','max-x','max-y','max-z','offset-x','offset-y','offset-z','fill','base','data','joins','heights','heights-file','surface','levels','below','profile-file','set']);
   for (let i=0;i<args.length;i++) {
     const flag=args[i]; if (!flag.startsWith('--') || !allowed.has(flag.slice(2))) throw new Error(`Unknown option ${flag}`);
     const key=flag.slice(2); if (key in opts) throw new Error(`Duplicate option --${key}`);
@@ -108,8 +113,19 @@ async function contractChecker(opts, dme) {
 try {
   const [command,...args]=process.argv.slice(2);
   if(!command || command==='--help') { console.log(usage); process.exit(0); }
-  if(!['summary','cell','find','project','types','lint','icon','render','ingame','edit','diff','prefab-extract','prefab-place','generators','check','compile','playtest','icon-diff','resize','storeys','levels'].includes(command)) throw new Error('Unknown command');
+  if(!['summary','cell','find','project','types','lint','icon','render','ingame','edit','diff','prefab-extract','prefab-place','generators','check','compile','playtest','icon-diff','resize','storeys','levels','rooms'].includes(command)) throw new Error('Unknown command');
   const opts=options(args);
+  if(command==='rooms') {
+    if(!opts.set) throw new Error('--set is required');
+    if(opts.profile!==undefined && opts['profile-file']!==undefined) throw new Error('Use --profile or --profile-file, not both');
+    if(opts.profile!==undefined && !ROOM_PROFILE_NAMES.includes(opts.profile)) throw new Error(`Unknown --profile (known: ${ROOM_PROFILE_NAMES.join(', ')})`);
+    const json=async f=>{ const b=await readFile(f); if(b.length>16*1024*1024) throw new Error(`${f}: larger than 16 MiB`); return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b).replace(/^\uFEFF/,'')); };
+    const profile=opts['profile-file']!==undefined?await json(opts['profile-file']):opts.profile;
+    const report=checkRoomSet(await json(opts.set),profile);
+    console.log(boundedJson({schemaVersion:1,provenance:{set:opts.set,profile:report.profile,truthLayer:'planned-set'},data:{...report,
+      limitations:['Checks the set as described: it does not read a map or run game code, and film-only rules (sight lines, animation, held items, actor motion) are not checked.']}}));
+    process.exit(report.passed?0:3);
+  }
   if(command==='icon-diff') {
     if(!opts.before || !opts.after) throw new Error('--before and --after are required (a .dmi path or none)');
     const load=async f=>{ if(f==='none') return null; try { return decodeDmi(await readFile(f),{plainPng:true}); } catch(e) { throw new Error(`${f}: ${e.message}`); } };
