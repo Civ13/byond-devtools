@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { checkRoomSet, validateRoomSet, resolveRoomProfile, lightPlan, RoomSetError } from '../src/rooms.js';
 
 // A one-room workshop, 5x4 inside, door in the south wall onto a lane, window east, no power.
@@ -123,7 +124,7 @@ test('rooms CLI prints the report and exits 3 on a break', () => {
   const good = join(dir, 'good.json'), bad = join(dir, 'bad.json');
   writeFileSync(good, JSON.stringify(set([cottage()])));
   const b = cottage(); b.street = []; writeFileSync(bad, JSON.stringify(set([b])));
-  const cli = new URL('../src/cli.js', import.meta.url).pathname;
+  const cli = fileURLToPath(new URL('../src/cli.js', import.meta.url));
   const ok = spawnSync(process.execPath, [cli, 'rooms', '--set', good], { encoding: 'utf8' });
   assert.equal(ok.status, 0, ok.stderr); assert.equal(JSON.parse(ok.stdout).data.passed, true);
   const no = spawnSync(process.execPath, [cli, 'rooms', '--set', bad, '--profile', 'civ13'], { encoding: 'utf8' });
