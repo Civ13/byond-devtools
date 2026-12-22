@@ -111,6 +111,22 @@ test('turf vis_contents draw with the turf and keep their own layer unless inher
   assert.equal(renderIngame(dump, icons).drawn, r.drawn);
 });
 
+test('a colour matrix already holds the alpha, and an offscreen plane is not drawn', async () => {
+  const { renderIngame: render } = await import('../src/ingame-render.js');
+  const icons = [{ width: 4, height: 4, findState: () => ({}), frame: () => new Uint8Array(64).fill(255) }];
+  const base = { icon: 1, icon_state: '', dir: 2, layer: 3, plane: 0, pixel_x: 0, pixel_y: 0, pixel_w: 0, pixel_z: 0, color: null, alpha: 255, blend_mode: 0, appearance_flags: 0, invisibility: 0, overlays: [], underlays: [] };
+  const half = [0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0, 0, 0, 0, 1]; // alpha only as a constant: BYOND reads alpha back as 0
+  const scene = target => ({
+    region: [1, 1, 1, 1, 1], icon_size: 4, icons: [{}],
+    plane_masters: [{ type: '/light', appearance: 3, render_target: null }, { type: '/mask', appearance: 4, render_target: target }],
+    appearances: [{ ...base, layer: 1 }, { ...base, plane: 4, color: half, alpha: 0 }, { ...base, plane: 4, blend_mode: 4, alpha: 0, color: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1] },
+      { ...base, plane: 7, blend_mode: 1 }, { ...base, plane: 7 }],
+    cells: [[1, 1, 1, 1, [[2, 0, 0, '/obj/light'], [5, 0, 0, '/obj/roof']], '/turf']],
+  });
+  assert.deepEqual([...render(scene('*roof'), icons).rgba.slice(0, 4)], [128, 128, 128, 255]);
+  assert.deepEqual([...render(scene(null), icons).rgba.slice(0, 4)], [255, 255, 255, 255]);
+});
+
 test('a transform moves its overlays with it and a KEEP_TOGETHER inset is clipped to the group', async () => {
   const { renderIngame: render } = await import('../src/ingame-render.js');
   const solid = (w, h, rgb) => ({ width: w, height: h, findState: () => ({}), frame: () => { const p = new Uint8Array(w * h * 4); for (let i = 0; i < w * h; i++) p.set([...rgb, 255], i * 4); return p; } });

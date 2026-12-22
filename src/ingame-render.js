@@ -53,6 +53,15 @@ export function colorMatrix(color) {
   if (c.length === 16 || c.length === 20) { for (let k = 0; k < c.length; k++) out[k] = c[k]; return out; }
   return undefined;
 }
+/**
+ * An appearance's alpha as a matrix, or null when it changes nothing. BYOND folds alpha into a
+ * colour matrix that has an alpha row, and then reads alpha back from that row (0 for a matrix
+ * whose alpha is only its constant, as on a lighting overlay), so it must not count twice.
+ */
+export function alphaMatrix({ alpha, color }) {
+  if (alpha === 255 || alpha == null || (Array.isArray(color) && color.length >= 16)) return null;
+  return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, alpha / 255, 0, 0, 0, 0];
+}
 /** Matrix applying `first` then `second`. */
 export function composeMatrix(first, second) {
   if (!first) return second; if (!second) return first;
@@ -205,7 +214,7 @@ export function renderIngame(dump, icons, { maxPixels = 16 * 1024 * 1024 } = {})
       : parent && a.layer < 0 ? parent.layer : a.layer;
     const own = colorMatrix(a.color);
     if (own === undefined) bump('approximate-color', JSON.stringify(a.color).slice(0, 80));
-    const alphaM = a.alpha !== 255 && a.alpha != null ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, a.alpha / 255, 0, 0, 0, 0] : null;
+    const alphaM = alphaMatrix(a);
     const mine = composeMatrix(own || null, alphaM);
     // Icon pixels (origin bottom left, y up) to pixels from the root tile's bottom left corner.
     const ox = (a.pixel_x || 0) + (a.pixel_w || 0), oy = (a.pixel_y || 0) + (a.pixel_z || 0);
@@ -297,7 +306,7 @@ export function renderIngame(dump, icons, { maxPixels = 16 * 1024 * 1024 } = {})
   const masters = new Map();
   for (const m of dump.plane_masters || []) {
     const a = apps[m.appearance - 1];
-    if (a && (a.invisibility ?? 0) <= see) masters.set(a.plane, a);
+    if (a && (a.invisibility ?? 0) <= see) masters.set(a.plane, { ...a, offscreen: String(m.render_target ?? '').startsWith('*') });
     if (a?.filters) bump('not-modelled', `plane master filters (${m.type})`);
   }
   const main = new Float32Array(width * height * 4);
@@ -313,7 +322,9 @@ export function renderIngame(dump, icons, { maxPixels = 16 * 1024 * 1024 } = {})
   const flush = () => {
     flushGroup();
     if (!surface) return;
-    const m = masters.get(surfacePlane), mat = composeMatrix(colorMatrix(m.color) || null, m.alpha !== 255 && m.alpha != null ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, m.alpha / 255, 0, 0, 0, 0] : null);
+    const m = masters.get(surfacePlane);
+    if (m.offscreen) { surface = null; return; } // a render_target starting with * is only a source for filters
+    const mat = composeMatrix(colorMatrix(m.color) || null, alphaMatrix(m));
     const mode = BLEND[m.blend_mode] && m.blend_mode ? BLEND[m.blend_mode] : 'overlay';
     for (let i = 0; i < surface.length; i += 4) {
       let a = surface[i + 3], r = a ? surface[i] / a : 0, g = a ? surface[i + 1] / a : 0, b = a ? surface[i + 2] / a : 0;

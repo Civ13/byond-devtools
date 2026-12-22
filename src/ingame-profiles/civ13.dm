@@ -28,4 +28,4 @@
 			continue
 		var/obj/screen/plane_master/P = new t()
 		P.backdrop(null)
-		out += list(list("type" = "[t]", "appearance" = app_index(P, ref(P.appearance))))
+		out += list(list("type" = "[t]", "appearance" = app_index(P, ref(P.appearance)), "render_target" = P.render_target))
