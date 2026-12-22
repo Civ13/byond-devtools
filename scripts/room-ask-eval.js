@@ -11,7 +11,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ROOM_ASK_SCHEMA, readRoomAsk, roomAskMessages } from '../src/room-ask.js';
+import { readRoomAsk, roomAskMessages, roomAskSchema } from '../src/room-ask.js';
 import { generateHousePlan } from '../src/house-plan.js';
 
 /** What is wrong with a form for a request: a list of words, empty when it is right. */
@@ -32,7 +32,7 @@ export function judgeRoomAsk(want, form) {
 }
 
 async function ask(url, model, request) {
-  const res = await fetch(`${url}/api/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, stream: false, think: false, format: ROOM_ASK_SCHEMA, messages: roomAskMessages(request), options: { temperature: 0, seed: 1, num_ctx: 4096, num_predict: 300 } }) });
+  const res = await fetch(`${url}/api/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, stream: false, think: false, format: roomAskSchema(request), messages: roomAskMessages(request), options: { temperature: 0, seed: 1, num_ctx: 4096, num_predict: 300 } }) });
   if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 200)}`);
   return JSON.parse((await res.json()).message.content);
 }

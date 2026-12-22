@@ -1,7 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises'; import { spawnSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
-import { ROOM_ASK_MAX, ROOM_ASK_SCHEMA, readRoomAsk, roomAskMessages } from '../src/room-ask.js';
-import { drawHousePlan, readHousePlan } from '../src/plan-picture.js';
+import { ROOM_ASK_MAX, ROOM_ASK_SCHEMA, readRoomAsk, roomAskMessages, roomAskSchema } from '../src/room-ask.js';
+import { drawHousePlan, readHousePlan, stairsClimb } from '../src/plan-picture.js';
 import { planRoom, woodenPlan } from '../src/room-planner.js';
 import { generateHousePlan } from '../src/house-plan.js';
 import { decodePng } from '../src/png.js';
@@ -28,6 +28,27 @@ test('a filled form becomes a brief, with defaults for what was not said', () =>
   for (const bad of ['no', '{}', form({ storeys: ['dungeon'] }), form({ storeys: Array(5).fill('hall') })]) assert.throws(() => readRoomAsk(bad), { name: 'RoomAskError' });
 });
 
+test('a request that names a room cannot be filled in as no building, and a mood is not left out of a plan', async () => {
+  const sets = JSON.parse(await readFile(new URL('./fixtures/room-ask/requests.json', import.meta.url), 'utf8'));
+  const sure = ask => JSON.stringify(roomAskSchema(ask).properties.is_building.enum) === '[true]';
+  for (const ask of ['a cozy tavern with beds upstairs', 'A small stone smithy with a bedroom upstairs', 'can you make me a house', 'tavern. Change: make it bigger']) { assert.ok(sure(ask), ask); assert.equal(roomAskSchema(ask).properties.storeys.minItems, 1); }
+  for (const r of [...sets.practice, ...sets.test].filter(r => r.room === false)) assert.equal(roomAskSchema(r.ask), ROOM_ASK_SCHEMA, r.ask);
+  for (const ask of ['how do I build a house', 'where is the tavern?', 'demolish the inn', 'hello']) assert.ok(!sure(ask), ask);
+  assert.deepEqual(readRoomAsk(form({ cannot: ['cozy', 'warm and cosy', 'warm bath', 'a moat'] })).cannot, ['warm bath', 'a moat']);
+});
+
+test('small rooms keep the foot of the stairs open to the room, and the stairs are drawn the way they climb', () => {
+  for (const [width, height] of [[4, 4], [5, 5], [6, 5]]) for (const door of ['N', 'S', 'E', 'W']) for (const purpose of ['workshop', 'kitchen', 'inn', 'store']) for (let seed = 1; seed <= 4; seed++) {
+    const { code, set } = generateHousePlan({ width, height, door, storeys: [purpose, 'bedroom'], seed: String(seed) }, { material: 'stone' });
+    const what = `${purpose} ${width}x${height} ${door} ${seed}`, storeys = readHousePlan(code), [ground] = storeys, { cell, foot, top } = set.houses[0].links[0];
+    const find = piece => [...ground].find(([, c]) => c.piece === piece)[0].split(',').map(Number), stairs = find('U'), door0 = find('D');
+    const open = c => c?.piece === '-' && ['', 'a', 's', 'd'].includes(c.furniture), seen = new Set([String(door0)]), todo = [door0];
+    while (todo.length) { const [x, y] = todo.pop(); for (const c of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (!seen.has(String(c)) && open(ground.get(String(c)))) { seen.add(String(c)); todo.push(c); } }
+    assert.ok(seen.has(String([stairs[0] + foot[0] - cell[0], stairs[1] + foot[1] - cell[1]])), what);
+    assert.equal(stairsClimb(storeys, 0, ...stairs), top[0] > cell[0] ? 4 : 2, what);
+  }
+});
+
 test('the test requests are 50, none of them practised on, and the judge can tell right from wrong', async () => {
   const sets = JSON.parse(await readFile(new URL('./fixtures/room-ask/requests.json', import.meta.url), 'utf8'));
   assert.equal(sets.test.length, 50);
@@ -46,7 +67,7 @@ test('a plan is drawn a storey at a time, joined walls, chairs facing their tabl
   assert.ok(pics.every(p => p.rgba.length === p.width * p.height * 4));
   // two storeys of four corners, each joined to its two neighbours only
   for (const mask of [6, 10, 5, 9]) assert.equal(drawn.filter(d => d === `new_stonebrick${mask}@2`).length, 2, `corner ${mask}`);
-  assert.ok(drawn.includes('wood@2') && drawn.includes('wood_stairs@2'));
+  assert.ok(drawn.includes('wood@2') && drawn.includes('wood_stairs@4'));
   const chair = `C13HOUSE/1/x/1,5,5,1,w-wt;1,6,5,1,w-wa/`; drawn.length = 0; drawHousePlan(chair, flat(drawn));
   assert.ok(drawn.includes('chair@8'));
   for (const bad of ['', 'C13HOUSE/2/x/1,1,1,1,w-w/', 'C13HOUSE/1/x//', 'C13HOUSE/1/x/1,19,1,5,w-w/', 'C13HOUSE/1/x/9,1,1,1,w-w/', 'C13HOUSE/1/x/1,1,1,1,w/']) assert.throws(() => readHousePlan(bad), { name: 'PlanPictureError' }, bad);
