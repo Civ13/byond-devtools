@@ -27,6 +27,8 @@ const OUTER = [[N, E, NE], [N, W, NW], [S, E, SE], [S, W, SW]]; // the game's co
  * - junction: /obj/structure/sewer_piece/drain/sewer_update_icon() (code/modules/1713/sewers.dm)
  *   and /obj/structure/aqueduct/aqueduct_update_icon() (code/modules/1713/aqueducts.dm). A
  *   subtype that overrides the proc is left alone.
+ * - tables: /obj/structure/table/update_icon() (code/game/objects/structures/table.dm): tables of
+ *   one look on one storey draw as one top. Racks and other `fixedsprite` tables keep their state.
  */
 export const JOIN_PROFILES = Object.freeze({
   none: Object.freeze([]),
@@ -41,6 +43,8 @@ export const JOIN_PROFILES = Object.freeze({
     Object.freeze({ rule: 'junction', name: 'aqueducts', root: '/obj/structure/aqueduct', proc: 'aqueduct_update_icon', procOwner: '/obj/structure/aqueduct',
       prefixVar: 'junction_prefix', gateVar: 'junction_icon',
       unmodelledVars: Object.freeze([Object.freeze({ var: 'wet', what: 'aqueduct water overlay' })]) }),
+    Object.freeze({ rule: 'tables', name: 'tables', root: '/obj/structure/table', proc: 'update_icon', fixedVar: 'fixedsprite', flippedVar: 'flipped',
+      storeyVar: 'storey_fitting', window: '/obj/structure/window' }),
   ]),
 });
 export const JOIN_PROFILE_NAMES = Object.freeze(['auto', ...Object.keys(JOIN_PROFILES)]);
@@ -56,7 +60,7 @@ const truthy = v => v !== null && v !== undefined && v !== 0 && v !== '';
 /**
  * Build a join resolver. Returns {profile, rules, derive} where
  * derive({map, x, y, z, atom, index, cell, kind, ap}) is null or
- * {icon_state?, overlays: [{icon, icon_state, dir}], notes: [{code, detail}]}.
+ * {icon_state?, dir?, overlays: [{icon, icon_state, dir}], notes: [{code, detail}]}.
  * `ap` is the atom's resolved appearance; overlays use the game's icon for each piece.
  */
 export function joinResolver(tree, sourceLine, defines, resolveVar, { profile = 'auto' } = {}) {
@@ -96,7 +100,7 @@ export function joinResolver(tree, sourceLine, defines, resolveVar, { profile = 
   }
   const realTurf = atoms => { let t = null; for (const a of atoms) if (kindOf(a.path) === 'turf') t = a; return t; };
 
-  const built = rules.map(rule => rule.rule === 'floor-edges' ? floorEdges(rule) : junction(rule));
+  const built = rules.map(rule => rule.rule === 'floor-edges' ? floorEdges(rule) : rule.rule === 'tables' ? tables(rule) : junction(rule));
   function derive(args) {
     for (const r of built) { const out = r(args); if (out) return out; }
     return null;
@@ -262,4 +266,54 @@ export function joinResolver(tree, sourceLine, defines, resolveVar, { profile = 
       return out;
     };
   }
+
+  function tables(rule) {
+    const applies = new Map();
+    const covered = path => {
+      if (!applies.has(path)) applies.set(path, tree.has(path) && tree.isA(path, rule.root) && tree.procOwner(path, rule.proc) === rule.root);
+      return applies.get(path);
+    };
+    const facts = atom => {
+      if (!tree.has(atom.path) || !tree.isA(atom.path, rule.root) || truthy(valueOf(varOf(atom, rule.fixedVar)))) return null;
+      const icon = valueOf(varOf(atom, 'icon')), state = valueOf(varOf(atom, 'icon_state'));
+      return { look: `${icon?.resource ?? icon}\u0000${state}`, state, storey: valueOf(varOf(atom, rule.storeyVar)) || 0 };
+    };
+    const windowAt = (atoms, d) => (atoms ?? []).some(a => tree.has(a.path) && tree.isA(a.path, rule.window) && valueOf(varOf(a, 'dir')) === d);
+
+    return function ({ map, x, y, z, atom, cell, kind }) {
+      if (kind !== 'obj' || !covered(atom.path)) return null;
+      const self = facts(atom);
+      if (!self || typeof self.state !== 'string' || truthy(valueOf(varOf(atom, rule.flippedVar)))) return null;
+      const around = d => { const [dx, dy] = STEP[d]; return cellAt(map, x + dx, y + dy, z); };
+      const beside = d => (around(d) ?? []).some(a => { const f = facts(a); return f && f.look === self.look && f.storey === self.storey; });
+      let near = 0, corners = 0;
+      for (const d of [...CARDINAL, NE, SE, SW, NW]) {
+        if (windowAt(cell, d) || windowAt(around(d), REVERSE[d]) || !beside(d)) continue;
+        if (CARDINAL.includes(d)) near |= d; else corners |= CORNER_BIT[d];
+      }
+      const [suffix, dir] = tableLook(near, corners, d => beside(d));
+      return { icon_state: `${self.state}${suffix}`, dir, overlays: [], notes: [{ code: 'preview-join', detail: rule.name }] };
+    };
+  }
+}
+
+const CORNER_BIT = { [NE]: 16, [SE]: 32, [SW]: 64, [NW]: 128 };
+// Three neighbours: for each open side, the one filled corner that has art (dir), the other one, and the dir for both and for neither.
+const THREE = { 7: [[16, W], [32, E], E, E], 11: [[64, NE], [128, NW], W, W], 13: [[16, SW], [128, SE], N, N], 14: [[32, N], [64, S], S, S] };
+
+/** The game's table state suffix and dir from its joined sides (near: N 1, S 2, E 4, W 8) and corners (NE 16, SE 32, SW 64, NW 128). */
+export function tableLook(near, corners, tableAt = () => false) {
+  if (near === 0) return ['', S];
+  if (CARDINAL.includes(near)) return ['_1tileendtable', near];
+  if (near === 3) return ['_1tilethick', S];
+  if (near === 12) return ['_1tilethick', E];
+  if ([NE, SE, NW, SW].includes(near)) return [tableAt(near) ? '_dir' : '_1tilethick', near];
+  if (near === 15) return ['_middle', S];
+  const [a, b, full, bare] = THREE[near];
+  const both = a[0] | b[0];
+  if ((corners & both) === both) return ['_dir', full];
+  // The game only has art for one filled corner when no other corner is filled.
+  if (corners === a[0]) return ['_dir3', a[1]];
+  if (corners === b[0]) return ['_dir3', b[1]];
+  return ['_dir2', bare];
 }

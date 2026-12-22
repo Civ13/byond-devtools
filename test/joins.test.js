@@ -4,7 +4,7 @@ import path from 'node:path';
 import { loadRenderer, renderMap } from '../src/render-project.js';
 import { parseDmm } from '../src/dmm.js';
 import { decodePng } from '../src/png.js';
-import { detectJoinProfile, joinResolver, JOIN_PROFILE_NAMES } from '../src/joins.js';
+import { detectJoinProfile, joinResolver, tableLook, JOIN_PROFILE_NAMES } from '../src/joins.js';
 import { parseTypeTree, resolveVar } from '../src/typetree.js';
 import { openSession, coreDir } from '../vscode/lib/session.mjs';
 import { openMapModel } from '../vscode/lib/mapdoc.mjs';
@@ -48,7 +48,7 @@ test('join fixture icons are reproducible from the generator', async () => {
 });
 test('the join profile follows the type tree and can be chosen or turned off', async () => {
   assert.equal(renderer.joins.profile, 'civ13');
-  assert.deepEqual(renderer.joins.rules, ['floor edges', 'drains', 'aqueducts']);
+  assert.deepEqual(renderer.joins.rules, ['floor edges', 'drains', 'aqueducts', 'tables']);
   const plain = parseTypeTree(await readFile('fixtures/render/tree.xml', 'utf8'));
   assert.equal(detectJoinProfile(plain), 'none');
   assert.deepEqual(joinResolver(plain, () => null, new Map(), resolveVar).rules, []);
@@ -99,6 +99,32 @@ test('drain ditches and aqueducts take their junction from cardinal neighbours',
   assert.equal(junction(CHANNELS, 6, 3).icon_state, 'channel9');
   assert.equal(junction(CHANNELS, 6, 4), null); // the qanat overrides the proc: left alone
 });
+test('tables of one look on one storey draw as one top', () => {
+  const T = { t: '/obj/structure/table,/turf/floor', o: '/obj/structure/table/wood,/turf/floor', r: '/obj/structure/table/rack,/turf/floor', p: '/turf/floor',
+    u: '/obj/structure/table{storey_fitting = 2},/turf/floor', v: '/obj/structure/table,/obj/structure/window{dir = 4},/turf/floor' };
+  const map = parseDmm(dmm(T, ['tttpvt', 'tttpot', 'tttpru', 'pppppp', 'ttpppp', 'tppppp']));
+  const look = (x, y) => { const j = junction(map, x, y); return `${j.icon_state}:${j.dir}`; };
+  assert.equal(look(2, 5), 'table_middle:2'); // the middle of a 3x3 top
+  assert.equal(look(1, 6), 'table_dir:6'); // its corner, filled
+  assert.equal(look(2, 6), 'table_dir:2'); // its north side
+  assert.equal(look(1, 5), 'table_dir:4');
+  assert.equal(look(1, 2), 'table_1tilethick:6'); // an L: the tile inside the bend is bare
+  assert.equal(look(2, 2), 'table_1tileendtable:8');
+  assert.equal(look(5, 6), 'table:2'); // a window on its east side, wood to the south
+  assert.equal(look(6, 6), 'table_1tileendtable:2');
+  assert.equal(look(6, 5), 'table_1tileendtable:1'); // the table to the south is on another storey
+  assert.equal(look(5, 5), 'wood:2'); // wood never joins steel
+  assert.equal(junction(map, 5, 4), null); // racks keep their own state
+});
+test('three joined sides follow the game: art for one filled corner only when no other is filled', () => {
+  assert.deepEqual(tableLook(7, 16), ['_dir3', 8]);
+  assert.deepEqual(tableLook(7, 16 | 64), ['_dir2', 4]);
+  assert.deepEqual(tableLook(7, 16 | 32 | 128), ['_dir', 4]);
+  assert.deepEqual(tableLook(11, 64), ['_dir3', 5]);
+  assert.deepEqual(tableLook(13, 128), ['_dir3', 6]);
+  assert.deepEqual(tableLook(14, 32), ['_dir3', 1]);
+  assert.deepEqual(tableLook(14, 0), ['_dir2', 2]);
+});
 test('authored vars: clog overlay, kept icon_state, fixed floors and what is not modelled', () => {
   const clogged = junction(ODD, 1, 2);
   assert.equal(clogged.icon_state, 'ditch2'); // the cesspit below joins; the well beside does not
@@ -121,7 +147,7 @@ test('a crop reads the tiles around it, and the map text is never changed', asyn
   assert.deepEqual(pixel(crop.png, 1, ...marker(1)), COLOURS.waterEdge); // the water is outside the crop
   assert.deepEqual(pixel(crop.png, 1, 0, 0), COLOURS.sand);
   assert.ok(crop.result.diagnostics.some(d => d.code === 'preview-join' && d.detail === 'floor edges'));
-  assert.deepEqual(crop.provenance.joins, { profile: 'civ13', rules: ['floor edges', 'drains', 'aqueducts'] });
+  assert.deepEqual(crop.provenance.joins, { profile: 'civ13', rules: ['floor edges', 'drains', 'aqueducts', 'tables'] });
   const plain = await renderMap(renderer, { root: ROOT, mapText: text, x1: 4, y1: 3, x2: 4, y2: 3, joins: false });
   assert.deepEqual(pixel(plain.png, 1, ...marker(1)), COLOURS.sand);
   assert.deepEqual(plain.provenance.joins, { profile: 'none', rules: [] });

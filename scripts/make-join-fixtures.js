@@ -38,8 +38,10 @@ const junctionStates = (prefix, c) => Array.from({ length: 16 }, (_, mask) => ({
 export const COLOURS = { plating: [60, 60, 60, 255], wall: [20, 20, 20, 255], grass: [40, 160, 40, 255], moss: [20, 100, 60, 255], carpet: [160, 30, 30, 255],
   sand: [210, 190, 130, 255], seashallow: [60, 120, 200, 255], grassEdge: [0, 255, 0, 255], mossEdge: [0, 255, 128, 255], mossCorner: [255, 255, 0, 255],
   carpetEdge: [255, 0, 0, 255], carpetCorner: [255, 128, 0, 255], sandEdge: [255, 220, 150, 255], waterEdge: [0, 0, 255, 255],
-  ditch: [120, 70, 20, 255], drain: [90, 90, 90, 255], outfall: [0, 200, 255, 255], clog: [255, 0, 255, 255], channel: [200, 200, 200, 255] };
+  ditch: [120, 70, 20, 255], drain: [90, 90, 90, 255], outfall: [0, 200, 255, 255], clog: [255, 0, 255, 255], channel: [200, 200, 200, 255], table: [150, 150, 170, 255] };
 const C = COLOURS;
+/** Table art: each state marks its direction, as the junction arms do. */
+const tableStates = base => ['', '_1tileendtable', '_1tilethick', '_dir', '_dir2', '_dir3', '_middle'].map(s => ({ name: base + s, dirs: 8, paint: mark(C.table) }));
 export const ICONS = {
   'icons/floors.dmi': () => dmi(8, [
     { name: 'plating', dirs: 1, paint: solid(C.plating) }, { name: 'wall', dirs: 1, paint: solid(C.wall) },
@@ -59,6 +61,7 @@ export const ICONS = {
   'icons/turf/water_diagonal_join.dmi': () => dmi(8, ['ne', 'nw', 'se', 'sw'].flatMap(c => [['join_', 3], ['nub_', 2]].map(([p, n]) => ({ name: `${p}${c}`, dirs: 1,
     paint: (x, y) => (c[1] === 'e' ? x >= 8 - n : x < n) && (c[0] === 'n' ? y < n : y >= 8 - n) ? [255, 255, 255, 255] : CLEAR })))),
   'icons/aqueducts.dmi': () => dmi(8, [...junctionStates('channel', C.channel), { name: 'qanat', dirs: 1, paint: (x, y) => x === 3 && y === 3 ? C.channel : CLEAR }]),
+  'icons/tables.dmi': () => dmi(8, [...tableStates('table'), ...tableStates('wood'), { name: 'rack', dirs: 1, paint: solid(C.table) }, { name: 'window', dirs: 4, paint: mark(C.wall) }]),
 };
 
 if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('make-join-fixtures.js')) {

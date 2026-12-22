@@ -104,3 +104,23 @@
 	junction_icon = FALSE
 /obj/structure/aqueduct/qanat/aqueduct_update_icon()
 	return
+
+/obj/structure/table
+	icon = 'icons/tables.dmi'
+	icon_state = "table"
+	layer = 2.8
+	var/fixedsprite
+	var/flipped = 0
+	var/storey_fitting = 0
+	proc/update_icon()
+
+/obj/structure/table/wood
+	icon_state = "wood"
+
+/obj/structure/table/rack
+	icon_state = "rack"
+	fixedsprite = 1
+
+/obj/structure/window
+	icon = 'icons/tables.dmi'
+	icon_state = "window"

@@ -166,7 +166,8 @@ node src/cli.js render --root /path/to/Civ13 --dme civ13.dme --byond BIN \
   water/sand rule, inner corners), diagonal water joins (water meeting water only across a
   corner draws its own water cut to `water_diagonal_join.dmi` corner masks, as Civ13's
   `water_diagonal_joins()` does), self-smoothing floors such as carpet, drain ditch
-  junctions with their outfall and clog overlays, and aqueduct junctions. They read the
+  junctions with their outfall and clog overlays, aqueduct junctions, and tables, which join
+  tables of the same look on the same storey into one top. They read the
   tiles around the region too, so joins are right at crop edges. Nothing derived is written
   to the map; an authored `icon` or `icon_state` on a junction piece is kept
   (`join-kept-override`). `preview-join` counts the atoms changed, `join-unresolved` a var
