@@ -597,6 +597,21 @@ node src/cli.js rooms --set set.json
   (`code/game/objects/room_plans.json` there). Civ13's own checks judge every plan in it.
 - Exit 3 when no layout passes, with the rules it broke. It plans only: nothing is written to a map.
 
+## Rooms from plain words
+
+A small local model can turn "a small stone smithy with the door to the east" into a room. It only fills in a form
+(`src/room-ask.js`: purposes, size, door side, walls); `room-plan`'s generator lays the room out and the rules above
+judge it, so a poor answer is the wrong room, never a broken one. What the form has no place for comes back as a list.
+
+- `src/room-planner.js` is the program a service calls: one JSON request on stdin, one JSON answer on stdout. `ask`
+  gives the messages and JSON schema to send the model; `room` takes the filled form, or picks with no model at all,
+  and gives the house plan code and a PNG of each storey drawn with a checkout's own sprites (`src/plan-picture.js`).
+  It never talks to a model and writes nothing. The pictures show the plan, not a map or a running game.
+- `scripts/export-room-planner.js --out DIR` copies it with every module it needs into Civ13 (`tools/room-planner`),
+  where the Help worker runs it; `--check` says whether the copies still match.
+- `scripts/room-ask-eval.js --model NAME` asks a running Ollama the requests in `test/fixtures/room-ask/requests.json`
+  and scores the forms. Tune on `--set practice`; the 50 of the test set are the score.
+
 ## Agent API (MCP)
 
 `src/mcp.js` serves the same core as tools over the Model Context Protocol (stdio), for one
