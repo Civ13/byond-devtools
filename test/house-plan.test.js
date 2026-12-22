@@ -16,7 +16,7 @@ function tiles(code) {
   const out = {};
   for (const run of runs.split(';')) {
     const [s, x, y, n, keys] = run.split(',');
-    assert.match(keys, /^[ws-][TSNMDRU-][w-][teasdwclfrbvy]?$/); assert.ok(keys !== '---' && !(keys[1] !== '-' && keys[3]), keys);
+    assert.match(keys, /^[ws-][TSNMDRU-][w-][teasdwnclfrbvgjy]?$/); assert.ok(keys !== '---' && !(keys[1] !== '-' && keys[3]), keys);
     for (let i = 0; i < +n; i++) { const k = `${s},${+x + i},${y}`; assert.ok(+x + i >= 1 && +x + i <= HOUSE_PLAN_SIDE && !(k in out), k); out[k] = keys; }
   }
   return out;

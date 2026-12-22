@@ -14,12 +14,14 @@ export const KINDS = [
   { id: 'bedroom', name: 'Bedroom', storeys: ['bedroom'] },
   { id: 'kitchen', name: 'Kitchen', storeys: ['kitchen'] },
   { id: 'workshop', name: 'Workshop', storeys: ['workshop'] },
+  { id: 'smithy', name: 'Smithy', storeys: ['smithy'] },
   { id: 'store', name: 'Store', storeys: ['store'] },
   { id: 'inn', name: 'Tavern', storeys: ['inn'] },
   { id: 'hall', name: 'Meeting hall', storeys: ['hall'] },
   { id: 'home', name: 'House with a bedroom upstairs', storeys: ['kitchen', 'bedroom'] },
   { id: 'shophouse', name: 'Store with a home upstairs', storeys: ['store', 'living'] },
   { id: 'workhouse', name: 'Workshop with a bedroom upstairs', storeys: ['workshop', 'bedroom'] },
+  { id: 'smithhouse', name: 'Smithy with a bedroom upstairs', storeys: ['smithy', 'bedroom'] },
   { id: 'lodging', name: 'Tavern with beds upstairs', storeys: ['inn', 'bedroom'] },
 ];
 export const SIZES = [
