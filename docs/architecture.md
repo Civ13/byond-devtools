@@ -43,8 +43,7 @@ from DreamDaemon 516.1688 in `fixtures/native/`: the map height is the largest
 `header y + rows - 1` over every block on every z level, and a block's first (north) row
 lands at `height - (header y - 1)`. Header y therefore counts down from the top of the map.
 For ordinary maps, where every block starts at y=1 with full height, this is the same as
-bottom-up placement; all 279 Civ13 maps are ordinary in this sense. OpenDream's loader
-places offset blocks bottom-up, which disagrees with BYOND for unusual offset maps.
+bottom-up placement; all 279 Civ13 maps are ordinary in this sense.
 Blocks expose their placed bounds plus the original `header`. `map.world` gives the native
 world size, which can exceed the highest placed row.
 
