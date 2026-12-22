@@ -257,6 +257,46 @@
 					<proc file="code/joins.dm:105">aqueduct_update_icon</proc>
 				</obj>
 			</obj>
+			<obj file="code/joins.dm:108">table
+				<var file="code/joins.dm:109">icon
+					<val file="code/joins.dm:109">'icons/tables.dmi'</val>
+				</var>
+				<var file="code/joins.dm:110">icon_state
+					<val file="code/joins.dm:110">"table"</val>
+				</var>
+				<var file="code/joins.dm:111">layer
+					<val file="code/joins.dm:111">2.8</val>
+				</var>
+				<var file="code/joins.dm:112">fixedsprite</var>
+				<var file="code/joins.dm:113">flipped
+					<val file="code/joins.dm:113">0</val>
+				</var>
+				<var file="code/joins.dm:114">storey_fitting
+					<val file="code/joins.dm:114">0</val>
+				</var>
+				<proc file="code/joins.dm:115">update_icon</proc>
+				<obj file="code/joins.dm:117">wood
+					<var file="code/joins.dm:118">icon_state
+						<val file="code/joins.dm:118">"wood"</val>
+					</var>
+				</obj>
+				<obj file="code/joins.dm:120">rack
+					<var file="code/joins.dm:121">icon_state
+						<val file="code/joins.dm:121">"rack"</val>
+					</var>
+					<var file="code/joins.dm:122">fixedsprite
+						<val file="code/joins.dm:122">1</val>
+					</var>
+				</obj>
+			</obj>
+			<obj file="code/joins.dm:124">window
+				<var file="code/joins.dm:125">icon
+					<val file="code/joins.dm:125">'icons/tables.dmi'</val>
+				</var>
+				<var file="code/joins.dm:126">icon_state
+					<val file="code/joins.dm:126">"window"</val>
+				</var>
+			</obj>
 		</obj>
 	</obj>
 </dm>

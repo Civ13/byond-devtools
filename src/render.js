@@ -117,7 +117,7 @@ export function renderRegion(map, { x1, y1, x2, y2, z, iconSize = 32, appearance
       // Preview joins: a derived icon_state and overlays from the neighbours (never written back).
       const joined = derive ? derive({ map, x, y, z, atom: a, index: i, cell: cell.atoms, kind, ap }) : null;
       if (inView) for (const n of joined?.notes ?? []) bump(n.code, n.detail);
-      if (joined?.icon_state !== undefined) ap = { ...ap, icon_state: joined.icon_state };
+      if (joined?.icon_state !== undefined) ap = { ...ap, icon_state: joined.icon_state, ...(joined.dir !== undefined ? { dir: joined.dir } : {}) };
       const plane = typeof ap.plane === 'number' ? ap.plane : 0, layer = typeof ap.layer === 'number' ? ap.layer : KIND_LAYER[kind];
       sprites.push({ x, y, plane, layer, stack, sub: 0, ap, inView, path: a.path, dim: shown === 'dim' });
       // Overlays draw with their atom, in list order, and take its offsets, colour and alpha.
