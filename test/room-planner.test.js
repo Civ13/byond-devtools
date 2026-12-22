@@ -78,5 +78,5 @@ test('it runs as a program, and the export finds all it needs', async () => {
   const run = input => spawnSync(process.execPath, [fileURLToPath(new URL('../src/room-planner.js', import.meta.url))], { input, encoding: 'utf8' });
   assert.equal(JSON.parse(run('{"op":"room","room":{"storeys":["hall"],"width":10,"height":8}}').stdout).room.walls, 'timber');
   assert.notEqual(run('nonsense').status, 0);
-  assert.deepEqual(await plannerFiles(), ['dmi.js', 'house-plan.js', 'image.js', 'pillars.js', 'plan-picture.js', 'png.js', 'room-ask.js', 'room-gen.js', 'room-planner.js', 'rooms.js']);
+  assert.deepEqual(await plannerFiles(), ['dmi.js', 'house-plan.js', 'image.js', 'pillar-layouts.js', 'pillars.js', 'plan-picture.js', 'png.js', 'room-ask.js', 'room-gen.js', 'room-planner.js', 'rooms.js']);
 });

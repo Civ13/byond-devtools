@@ -591,10 +591,10 @@ node src/cli.js rooms --set set.json
 - `--house-plan timber` (or `stone`) also gives `data.housePlan.code`, a Civ13 house plan design code: a player
   imports it on a design sheet, and pegs it out to build it. A third storey gets a stone foundation. A plan has no
   lamps, rugs, shutters, pipes or yard, and a sink becomes a barrel.
-- Roof pillars are set out before the furniture (`src/pillars.js`): the fewest a mirrored layout can have and still
-  hold the roof, in even rows, on the same tiles on every storey, clear of the door, stairs and windows.
-  `scripts/pillar-proof.py` proves that number for every size with an exact solver, and the tests hold the
-  generator to it. A lopsided layout can now and then do with one fewer; those are not used.
+- Roof pillars are set out before the furniture (`src/pillars.js`): as few as hold the roof, on the floor the walls
+  do not hold, in even mirrored rows, on the same tiles on every storey, clear of the door, stairs and windows. A
+  few large sizes with storeys above use a lopsided layout, because it saves a pillar (`src/pillar-layouts.js`).
+  `scripts/pillar-proof.py` finds and proves these with an exact solver, and the tests hold the generator to them.
 - `scripts/house-catalogue.js --out FILE.json` writes the ready rooms behind Civ13's "Plan a room"
   (`code/game/objects/room_plans.json` there). Civ13's own checks judge every plan in it.
 - Exit 3 when no layout passes, with the rules it broke. It plans only: nothing is written to a map.
