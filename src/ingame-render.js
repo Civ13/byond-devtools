@@ -340,7 +340,9 @@ export function renderIngame(dump, icons, { maxPixels = 16 * 1024 * 1024 } = {})
     if (s.text) { write(together || surface || main, s); continue; }
     const dmi = icons[s.icon - 1];
     if (!dmi) { bump('missing-icon', String(dump.icons[s.icon - 1]?.source ?? s.icon)); continue; }
-    const state = dmi.findState(String(s.state ?? ''));
+    // A state the icon lacks shows the icon's unnamed state, when it has one: icons built while the
+    // game runs (every human body) hold only that one, whatever the atom's icon_state says.
+    const state = dmi.findState(String(s.state ?? '')) ?? dmi.findState('');
     if (!state) { if (s.state) bump('missing-state', `${dump.icons[s.icon - 1]?.source ?? s.icon}:${s.state}`); continue; }
     const pixels = dmi.frame(state, typeof s.dir === 'number' ? s.dir : 2, 1, { display: true });
     draw(together || surface || main, s, pixels, dmi.width, dmi.height);

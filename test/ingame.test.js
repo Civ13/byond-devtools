@@ -181,3 +181,12 @@ test('an overlay with its own facing keeps it; a default-facing one turns with i
   assert.equal(top(render(scene(2, 1), [icon])), 10); // NORTH edge on a SOUTH turf stays NORTH
   assert.equal(top(render(scene(4, 2), [icon])), 40); // a SOUTH overlay turns EAST with its parent
 });
+test('a state the icon lacks shows its unnamed state, as with bodies built while the game runs', () => {
+  const app = { icon: 1, icon_state: 'human', dir: 2, layer: 4, plane: 0, alpha: 255, overlays: [], underlays: [] };
+  const icon = states => ({ width: 4, height: 4, findState: name => states.includes(name) ? { name } : null, frame: () => new Uint8Array(64).fill(255) });
+  const shown = states => renderIngame({ region: [1, 1, 1, 1, 1], icon_size: 4, icons: [{}], appearances: [app], cells: [[1, 1, 0, 1, []]] }, [icon(states)]);
+  assert.equal(shown(['']).drawn, 1);
+  assert.deepEqual(shown(['']).diagnostics.filter(d => d.code === 'missing-state'), []);
+  assert.equal(shown(['other']).drawn, 0);
+  assert.equal(shown(['other']).diagnostics.filter(d => d.code === 'missing-state').length, 1);
+});
