@@ -589,10 +589,12 @@ node src/cli.js rooms --set set.json
 - `width` and `height` are the inside floor, 3 to 18 (at least 4 with stairs); up to 4 storeys, bottom first.
 - `upgrades: false` leaves out carpets and shutters.
 - `--house-plan timber` (or `stone`) also gives `data.housePlan.code`, a Civ13 house plan design code: a player
-  imports it on a design sheet, and pegs it out to build it. Roof supports are added where the walls do not
-  reach, clear of the furniture and the ways through, and a third storey gets a stone foundation. A plan has no
-  lamps, rugs, shutters, pipes or yard, and a sink becomes a barrel. If a layout has no room for its supports,
-  the next seed is tried; `data.seed` says which was used.
+  imports it on a design sheet, and pegs it out to build it. A third storey gets a stone foundation. A plan has no
+  lamps, rugs, shutters, pipes or yard, and a sink becomes a barrel.
+- Roof pillars are set out before the furniture (`src/pillars.js`): the fewest a mirrored layout can have and still
+  hold the roof, in even rows, on the same tiles on every storey, clear of the door, stairs and windows.
+  `scripts/pillar-proof.py` proves that number for every size with an exact solver, and the tests hold the
+  generator to it. A lopsided layout can now and then do with one fewer; those are not used.
 - `scripts/house-catalogue.js --out FILE.json` writes the ready rooms behind Civ13's "Plan a room"
   (`code/game/objects/room_plans.json` there). Civ13's own checks judge every plan in it.
 - Exit 3 when no layout passes, with the rules it broke. It plans only: nothing is written to a map.
