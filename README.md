@@ -589,13 +589,30 @@ node src/cli.js rooms --set set.json
 - `width` and `height` are the inside floor, 3 to 18 (at least 4 with stairs); up to 4 storeys, bottom first.
 - `upgrades: false` leaves out carpets and shutters.
 - `--house-plan timber` (or `stone`) also gives `data.housePlan.code`, a Civ13 house plan design code: a player
-  imports it on a design sheet, and pegs it out to build it. Roof supports are added where the walls do not
-  reach, clear of the furniture and the ways through, and a third storey gets a stone foundation. A plan has no
-  lamps, rugs, shutters, pipes or yard, and a sink becomes a barrel. If a layout has no room for its supports,
-  the next seed is tried; `data.seed` says which was used.
+  imports it on a design sheet, and pegs it out to build it. A third storey gets a stone foundation. A plan has no
+  lamps, rugs, shutters, pipes or yard, and a sink becomes a barrel.
+- Roof pillars are set out before the furniture (`src/pillars.js`): as few as hold the roof, on the floor the walls
+  do not hold, in even mirrored rows, on the same tiles on every storey, clear of the door, stairs and windows. A
+  few large sizes with storeys above use a lopsided layout, because it saves a pillar (`src/pillar-layouts.js`).
+  `scripts/pillar-proof.py` finds and proves these with an exact solver, and the tests hold the generator to them.
 - `scripts/house-catalogue.js --out FILE.json` writes the ready rooms behind Civ13's "Plan a room"
   (`code/game/objects/room_plans.json` there). Civ13's own checks judge every plan in it.
 - Exit 3 when no layout passes, with the rules it broke. It plans only: nothing is written to a map.
+
+## Rooms from plain words
+
+A small local model can turn "a small stone smithy with the door to the east" into a room. It only fills in a form
+(`src/room-ask.js`: purposes, size, door side, walls); `room-plan`'s generator lays the room out and the rules above
+judge it, so a poor answer is the wrong room, never a broken one. What the form has no place for comes back as a list.
+
+- `src/room-planner.js` is the program a service calls: one JSON request on stdin, one JSON answer on stdout. `ask`
+  gives the messages and JSON schema to send the model; `room` takes the filled form, or picks with no model at all,
+  and gives the house plan code and a PNG of each storey drawn with a checkout's own sprites (`src/plan-picture.js`).
+  It never talks to a model and writes nothing. The pictures show the plan, not a map or a running game.
+- `scripts/export-room-planner.js --out DIR` copies it with every module it needs into Civ13 (`tools/room-planner`),
+  where the Help worker runs it; `--check` says whether the copies still match.
+- `scripts/room-ask-eval.js --model NAME` asks a running Ollama the requests in `test/fixtures/room-ask/requests.json`
+  and scores the forms. Tune on `--set practice`; the 50 of the test set are the score.
 
 ## Agent API (MCP)
 
