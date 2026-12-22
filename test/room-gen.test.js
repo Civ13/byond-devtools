@@ -27,6 +27,25 @@ test('storeys stack: stairs to each, and a chimney over every hearth', () => {
   }
 });
 
+test('a smithy has its forge on an outside wall, an anvil by it and somewhere for the fuel', () => {
+  for (const [width, height] of [[3, 3], [5, 5], [7, 6], [12, 9]]) for (let seed = 0; seed < 8; seed++) {
+    const { set } = generateRoomSet({ width, height, storeys: width > 3 ? ['smithy', 'bedroom'] : ['smithy'], seed: String(seed) });
+    assert.deepEqual(checkRoomSet(set).problems, [], `${width}x${height} ${seed}`);
+    const [ground, up] = set.houses[0].levels, of = kind => ground.items.filter(i => i.kind === kind), [forge] = of('forge'), [anvil] = of('anvil');
+    assert.deepEqual([of('forge').length, of('anvil').length], [1, 1]);
+    assert.ok(Math.hypot(forge.x - anvil.x, forge.y - anvil.y) < 4, `${width}x${height} ${seed}`);
+    assert.ok(ground.items.some(i => ['crate', 'barrel', 'rack', 'shelf'].includes(i.kind)));
+    if (up) assert.ok(up.items.some(i => i.kind === 'chimney' && i.x === forge.x && i.y === forge.y));
+  }
+});
+
+test('a bedroom never has more wardrobes or chests than beds', () => {
+  for (const [width, height] of [[3, 3], [5, 5], [7, 6], [10, 8], [18, 18]]) for (let seed = 0; seed < 8; seed++) {
+    const { items } = generateRoomSet({ width, height, storeys: ['bedroom'], seed: String(seed) }).set.houses[0].levels[0], of = kind => items.filter(i => i.kind === kind).length;
+    assert.ok(of('bed') >= 1 && of('dresser') <= of('bed') && of('chest') <= of('bed'), `${width}x${height} ${seed}`);
+  }
+});
+
 test('the same seed repeats a house and another seed changes it', () => {
   const brief = { width: 9, height: 7, storeys: ['living'] };
   assert.deepEqual(generateRoomSet({ ...brief, seed: 'a' }), generateRoomSet({ ...brief, seed: 'a' }));

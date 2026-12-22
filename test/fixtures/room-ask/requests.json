@@ -25,7 +25,7 @@
   {
    "ask": "stone smithy 8 by 6",
    "storeys": [
-    "workshop"
+    "smithy"
    ],
    "width": 8,
    "depth": 6,
@@ -254,7 +254,7 @@
   {
    "ask": "a room for my anvil and furnace",
    "storeys": [
-    "workshop"
+    "smithy"
    ]
   },
   {
@@ -332,7 +332,7 @@
   {
    "ask": "eine kleine Schmiede aus Stein",
    "storeys": [
-    "workshop"
+    "smithy"
    ],
    "size": "small",
    "walls": "stone"
