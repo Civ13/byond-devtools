@@ -1,0 +1,102 @@
+{
+  "schema": "rigmesh.jobs.manifest.v1",
+  "workloads": [
+    {
+      "workload_id": "byond.devtools.render",
+      "argv": ["node", "src/cli.js", "render"],
+      "strict_params": true,
+      "max_timeout_seconds": 300,
+      "artifact_manifest_key": "out",
+      "allowed_params": {
+        "root": { "flag": "--root", "required": true, "pattern": "/^[A-Za-z0-9._\\/-]{1,256}$/D" },
+        "dme": { "flag": "--dme", "required": true, "pattern": "/^[A-Za-z0-9._\\/-]{1,256}\\.dme$/D" },
+        "map": { "flag": "--map", "required": true, "pattern": "/^[A-Za-z0-9._\\/-]{1,256}\\.dmm$/D" },
+        "out": { "flag": "--out", "required": true, "pattern": "/^[A-Za-z0-9._\\/-]{1,252}\\.png$/D" },
+        "byond": { "flag": "--byond", "pattern": "/^[A-Za-z0-9._\\/-]{1,256}$/D" },
+        "tree": { "flag": "--tree", "pattern": "/^[A-Za-z0-9._\\/-]{1,256}\\.xml$/D" },
+        "z": { "flag": "--z", "type": "int" },
+        "x1": { "flag": "--x1", "type": "int" },
+        "y1": { "flag": "--y1", "type": "int" },
+        "x2": { "flag": "--x2", "type": "int" },
+        "y2": { "flag": "--y2", "type": "int" },
+        "grid": { "flag": "--grid", "type": "int" },
+        "icon_size": { "flag": "--icon-size", "type": "int" },
+        "joins": { "flag": "--joins", "enum": ["auto", "civ13", "none"] },
+        "heights": { "flag": "--heights", "enum": ["hills", "map", "off"] },
+        "heights_file": { "flag": "--heights-file", "pattern": "/^[A-Za-z0-9._\\/-]{1,256}$/D" },
+        "areas": { "flag": "--areas", "type": "bool" },
+        "show_invisible": { "flag": "--show-invisible", "type": "bool" },
+        "force": { "flag": "--force", "type": "bool" }
+      }
+    },
+    {
+      "workload_id": "byond.devtools.compile",
+      "argv": ["node", "src/cli.js", "compile"],
+      "strict_params": true,
+      "max_timeout_seconds": 900,
+      "allowed_params": {
+        "root": { "flag": "--root", "required": true, "pattern": "/^[A-Za-z0-9._\\/-]{1,256}$/D" },
+        "dme": { "flag": "--dme", "required": true, "pattern": "/^[A-Za-z0-9._\\/-]{1,256}\\.dme$/D" },
+        "byond": { "flag": "--byond", "required": true, "pattern": "/^[A-Za-z0-9._\\/-]{1,256}$/D" },
+        "map": { "flag": "--map", "pattern": "/^[A-Za-z0-9._\\/-]{1,256}\\.dmm$/D" }
+      }
+    },
+    {
+      "workload_id": "byond.devtools.lint",
+      "argv": ["node", "src/cli.js", "lint"],
+      "strict_params": true,
+      "max_timeout_seconds": 300,
+      "allowed_params": {
+        "root": { "flag": "--root", "required": true, "pattern": "/^[A-Za-z0-9._\\/-]{1,256}$/D" },
+        "dme": { "flag": "--dme", "required": true, "pattern": "/^[A-Za-z0-9._\\/-]{1,256}\\.dme$/D" },
+        "map": { "flag": "--map", "required": true, "pattern": "/^[A-Za-z0-9._\\/-]{1,256}\\.dmm$/D" },
+        "byond": { "flag": "--byond", "pattern": "/^[A-Za-z0-9._\\/-]{1,256}$/D" },
+        "tree": { "flag": "--tree", "pattern": "/^[A-Za-z0-9._\\/-]{1,256}\\.xml$/D" }
+      }
+    },
+    {
+      "workload_id": "byond.devtools.storeys",
+      "argv": ["node", "src/cli.js", "storeys"],
+      "strict_params": true,
+      "max_timeout_seconds": 300,
+      "artifact_manifest_key": "out",
+      "allowed_params": {
+        "root": { "flag": "--root", "required": true, "pattern": "/^[A-Za-z0-9._\\/-]{1,256}$/D" },
+        "dme": { "flag": "--dme", "required": true, "pattern": "/^[A-Za-z0-9._\\/-]{1,256}\\.dme$/D" },
+        "map": { "flag": "--map", "required": true, "pattern": "/^[A-Za-z0-9._\\/-]{1,256}\\.dmm$/D" },
+        "out": { "flag": "--out", "required": true, "pattern": "/^[A-Za-z0-9._\\/-]{1,251}\\.json$/D" },
+        "surface": { "flag": "--surface", "required": true, "type": "int" },
+        "byond": { "flag": "--byond", "pattern": "/^[A-Za-z0-9._\\/-]{1,256}$/D" },
+        "tree": { "flag": "--tree", "pattern": "/^[A-Za-z0-9._\\/-]{1,256}\\.xml$/D" },
+        "profile": { "flag": "--profile", "enum": ["civ13", "ps13"] },
+        "levels": { "flag": "--levels", "pattern": "/^\\d+(?:,\\d+)*$/D" },
+        "below": { "flag": "--below", "pattern": "/^\\d+(?:,\\d+)*$/D" }
+      }
+    },
+    {
+      "workload_id": "byond.devtools.check",
+      "argv": ["node", "src/cli.js", "check"],
+      "strict_params": true,
+      "max_timeout_seconds": 300,
+      "allowed_params": {
+        "root": { "flag": "--root", "required": true, "pattern": "/^[A-Za-z0-9._\\/-]{1,256}$/D" },
+        "map": { "flag": "--map", "required": true, "pattern": "/^[A-Za-z0-9._\\/-]{1,256}\\.dmm$/D" },
+        "contract": { "flag": "--contract", "required": true, "pattern": "/^[A-Za-z0-9._\\/-]{1,256}\\.json$/D" },
+        "dme": { "flag": "--dme", "pattern": "/^[A-Za-z0-9._\\/-]{1,256}\\.dme$/D" },
+        "byond": { "flag": "--byond", "pattern": "/^[A-Za-z0-9._\\/-]{1,256}$/D" },
+        "tree": { "flag": "--tree", "pattern": "/^[A-Za-z0-9._\\/-]{1,256}\\.xml$/D" }
+      }
+    },
+    {
+      "workload_id": "byond.devtools.summary",
+      "argv": ["node", "src/cli.js", "summary"],
+      "strict_params": true,
+      "max_timeout_seconds": 60,
+      "allowed_params": {
+        "root": { "flag": "--root", "required": true, "pattern": "/^[A-Za-z0-9._\\/-]{1,256}$/D" },
+        "map": { "flag": "--map", "required": true, "pattern": "/^[A-Za-z0-9._\\/-]{1,256}\\.dmm$/D" },
+        "dme": { "flag": "--dme", "pattern": "/^[A-Za-z0-9._\\/-]{1,256}\\.dme$/D" }
+      }
+    }
+  ]
+}

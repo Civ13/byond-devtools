@@ -713,6 +713,24 @@ node src/cli.js playtest --root /path/to/Civ13 --dme civ13.dme --byond BIN --min
   which put compile errors and runtime errors in the Problems panel. The MCP server offers
   `project_compile`; it never starts a playtest.
 
+## Rigmesh jobs integration
+
+`rigmesh/jobs.manifest.json` declares an allowlisted `rigmesh.jobs.manifest.v1` manifest
+compatible with `Valgorithms/rigmesh-jobs` (`JobManifestLoader` / `CommandSpec`) for the
+read/build/render CLI workloads (`byond.devtools.render`, `byond.devtools.compile`,
+`byond.devtools.lint`, `byond.devtools.storeys`, `byond.devtools.check`,
+`byond.devtools.summary`). Because `byond-devtools` is dependency-free Node.js ESM (not
+PHP/Composer), no Composer dependency is added.
+
+- `src/rigmesh.js` (pure core): validates manifests, builds allowlisted `argv` arrays,
+  encodes/drains binary `RM01` frames, validates `rigmesh.ipc.v1` discovery descriptors,
+  and redacts secrets/non-loopback IPv4 addresses.
+- `src/rigmesh-client.js` (I/O adapter): symlink-safe manifest loader, opt-in `127.0.0.1`
+  loopback IPC client (`createIpcClient` with injectable `transport` for offline tests),
+  and `dispatchJob()` with clean `local-fallback` only when the remote daemon is
+  unavailable before execution starts (allowlist errors and remote failures are never
+  masked). Run `node --test test/rigmesh.test.js` for the offline suite.
+
 ## Native BYOND agreement
 
 `scripts/native.js` compiles a map against generated stub types with a separately
