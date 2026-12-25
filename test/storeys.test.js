@@ -420,3 +420,25 @@ test('stepMapFile lifts and folds back in one atomic write each, checking each p
     assert.deepEqual(cells(await readFile(path.join(dir, 'm.dmm'), 'utf8')), cells(folded));
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+test('planStoreys respects per-tile density overrides on upper-level turfs', () => {
+  const src = [
+    '"g" = (/turf/grass,/area/out)',
+    '"a" = (/turf/wall/wood{density = 0},/area/deck)',
+    '"b" = (/turf/floor/wood{density = 1},/area/deck)',
+    '(1,1,1) = {"',
+    'gg',
+    '"}',
+    '(1,1,2) = {"',
+    'ab',
+    '"}',
+    '',
+  ].join('\n');
+  const folded = fold(src);
+  const parsed = parseDmm(folded);
+  const c1 = parsed.inspectCell(1, 1, 1).atoms.map(a => a.raw);
+  const c2 = parsed.inspectCell(2, 1, 1).atoms.map(a => a.raw);
+  assert.ok(!c1.some(r => r.startsWith('/obj/structure/loft/wall')), `expected no wall for density = 0, got ${c1.join(', ')}`);
+  assert.ok(c1.some(r => r.startsWith('/obj/structure/loft/built{') || r.startsWith('/obj/structure/loft/built/roof_top')), `expected floor/rooftop for density = 0, got ${c1.join(', ')}`);
+  assert.ok(c2.some(r => r.startsWith('/obj/structure/loft/wall')), `expected loft wall for density = 1, got ${c2.join(', ')}`);
+});

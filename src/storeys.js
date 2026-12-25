@@ -258,7 +258,7 @@ export function planStoreys(map, { surface, levels, below, facts, profile = 'civ
         if (kind === 'area') continue;
         if (kind === 'turf') {
           if (anyA(p, P.open)) continue;
-          if (num(p, 'density')) wall = atom(truthy(r, 'wooden') || /wood/.test(p) ? P.wall : P.stoneWall, [...look(r), ...pieceVars]);
+          if (truthy(r, 'density')) wall = atom(truthy(r, 'wooden') || /wood/.test(p) ? P.wall : P.stoneWall, [...look(r), ...pieceVars]);
           else { hasFloor = true; floorLook ??= look(r); }
           continue;
         }
