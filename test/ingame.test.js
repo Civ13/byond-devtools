@@ -1,5 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, mkdtemp, writeFile, rm, realpath } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { renderIngame, colorMatrix, composeMatrix } from '../src/ingame-render.js';
 import { probeSource, recordIngame, PROFILES } from '../src/ingame.js';
 import { decodeDmi } from '../src/dmi.js';
@@ -189,4 +191,30 @@ test('a state the icon lacks shows its unnamed state, as with bodies built while
   assert.deepEqual(shown(['']).diagnostics.filter(d => d.code === 'missing-state'), []);
   assert.equal(shown(['other']).drawn, 0);
   assert.equal(shown(['other']).diagnostics.filter(d => d.code === 'missing-state').length, 1);
+});
+
+test('probeSource preserves literal $ sequences and already-absolute POSIX/Windows includes', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'byond-dollar-$$-$&-'));
+  try {
+    await writeFile(path.join(dir, 'game.dme'), [
+      '#define FILE_DIR "."',
+      '// BEGIN_SELECTED_MAP',
+      '#include "maps/old.dmm"',
+      '// END_SELECTED_MAP',
+      '#include "code/main.dm"',
+      '#include "C:/foo/bar.dm"',
+      '#include "/abs/baz.dm"',
+      '',
+    ].join('\n'));
+    await writeFile(path.join(dir, 'selected.dmm'), '// map\n');
+    const src = await probeSource({ root: dir, dme: 'game.dme', map: 'selected.dmm', probe: 'none' });
+    const normDir = (await realpath(dir)).split(path.sep).join('/');
+    assert.ok(src.text.includes(`#define FILE_DIR "${normDir}"`), src.text);
+    assert.ok(src.text.includes(`#include "${normDir}/selected.dmm"`), src.text);
+    assert.ok(src.text.includes(`#include "${normDir}/code/main.dm"`), src.text);
+    assert.ok(src.text.includes('#include "C:/foo/bar.dm"'), src.text);
+    assert.ok(src.text.includes('#include "/abs/baz.dm"'), src.text);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

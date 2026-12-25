@@ -31,17 +31,27 @@ export async function probeSource({ root, dme, map, profile = 'default', probe =
   const file = await readProjectFile(root, dme, 16 * 1024 * 1024);
   const base = posix(path.dirname(path.join(file.projectRoot, file.relative)));
   let text = file.text.replace(/^﻿/, '');
-  const abs = rel => dmString(path.posix.resolve(base, rel.replaceAll('\\', '/')));
+  const isAbsDmPath = p => p.startsWith('/') || /^[A-Za-z]:[/\\]/.test(p) || p.startsWith('\\\\');
+  const resolveDmInclude = rel => {
+    const normBase = base.replaceAll('\\', '/');
+    const normRel = rel.replaceAll('\\', '/');
+    const drive = /^([A-Za-z]:)(\/.*)?$/.exec(normBase);
+    if (drive) {
+      const rest = path.posix.resolve(drive[2] || '/', normRel);
+      return dmString(drive[1] + rest);
+    }
+    return dmString(path.posix.resolve(normBase, normRel));
+  };
   if (map) {
     const mapAbs = posix(path.join(file.projectRoot, (await readProjectFile(root, map, 256 * 1024 * 1024)).relative));
     const block = /\/\/ BEGIN_SELECTED_MAP[\s\S]*?\/\/ END_SELECTED_MAP/;
     const include = `// BEGIN_SELECTED_MAP\n#include ${dmString(mapAbs)}\n// END_SELECTED_MAP`;
-    if (block.test(text)) text = text.replace(block, include);
+    if (block.test(text)) text = text.replace(block, () => include);
     else text = text.replace(/^[ \t]*#include\s+"[^"]*\.dmm"[ \t]*$/gim, '') + `\n${include}\n`;
   }
-  text = text.replace(/^([ \t]*#include\s+)"([^"]+)"/gm, (all, head, rel) => /^(\/|[A-Za-z]:[\\/])/.test(rel) ? all : head + abs(rel));
+  text = text.replace(/^([ \t]*#include\s+)"([^"]+)"/gm, (all, head, rel) => isAbsDmPath(rel) ? all : head + resolveDmInclude(rel));
   const rootDir = dmString(posix(file.projectRoot));
-  text = /^#define\s+FILE_DIR\b.*$/m.test(text) ? text.replace(/^#define\s+FILE_DIR\b.*$/m, `#define FILE_DIR ${rootDir}`) : `#define FILE_DIR ${rootDir}\n${text}`;
+  text = /^#define\s+FILE_DIR\b.*$/m.test(text) ? text.replace(/^#define\s+FILE_DIR\b.*$/m, () => `#define FILE_DIR ${rootDir}`) : `#define FILE_DIR ${rootDir}\n${text}`;
   if (probe === 'none') return { text, dmeSha256: file.sha256, projectRoot: file.projectRoot };
   if (probe === 'playtest') return { text: `${text}\n// ---- byond-devtools playtest probe ----\n${await readFile(path.join(HERE, 'playtest-probe.dm'), 'utf8')}`, dmeSha256: file.sha256, projectRoot: file.projectRoot };
   const ingame = await readFile(path.join(HERE, 'ingame-probe.dm'), 'utf8');

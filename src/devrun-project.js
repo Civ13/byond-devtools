@@ -67,7 +67,9 @@ export async function playtest({ root, dme, map, binDir, port, minutes = 30, pro
     const params = new URLSearchParams({ devtools_minutes: String(minutes), devtools_profile: profileProcs ? '1' : '0' });
     const child = spawn(exe(binDir, 'DreamDaemon'), ['probe.dmb', String(port), '-safe', '-invisible', '-ip', '127.0.0.1', '-params', params.toString(), '-log', 'devtools_world.log'],
       { cwd: dir, env: envFor(binDir), stdio: ['ignore', 'pipe', 'pipe'] });
-    let out = '', ready = false, aborted = false, logSize = 0, finishing = false;
+    let out = '', ready = false, aborted = false, logSize = 0, finishing = false, polling = false;
+    let finishTimer = null, abortTimer = null, hardStopped = false;
+    const tryKill = sig => { try { child.kill(sig); } catch {} };
     const checkReady = text => {
       const m = !ready && /World opened on network port (\d+)/.exec(text);
       if (m) { ready = true; onReady?.({ port: Number(m[1]), url: `byond://127.0.0.1:${m[1]}` }); }
@@ -76,24 +78,35 @@ export async function playtest({ root, dme, map, binDir, port, minutes = 30, pro
     child.stdout.on('data', collect); child.stderr.on('data', collect);
     // DreamDaemon writes the world log to the -log file; tail it for readiness and live output.
     const tail = setInterval(async () => {
-      const log = await readFile(path.join(dir, 'devtools_world.log'), 'utf8').catch(() => '');
-      if (log.length > logSize) {
-        onLog?.(log.slice(logSize)); logSize = log.length; checkReady(log);
-        // DreamDaemon can take ~20 s to exit after shutdown(); the probe has already saved its state.
-        if (!finishing && /byond-devtools: playtest time limit/.test(log)) { finishing = true; setTimeout(() => child.kill('SIGKILL'), 5000).unref(); }
-      }
+      if (polling) return;
+      polling = true;
+      try {
+        const log = await readFile(path.join(dir, 'devtools_world.log'), 'utf8').catch(() => '');
+        if (log.length > logSize) {
+          onLog?.(log.slice(logSize)); logSize = log.length; checkReady(log);
+          // DreamDaemon can take ~20 s to exit after shutdown(); the probe has already saved its state.
+          if (!finishing && /byond-devtools: playtest time limit/.test(log)) { finishing = true; finishTimer = setTimeout(() => tryKill('SIGKILL'), 5000); finishTimer.unref(); }
+        }
+      } finally { polling = false; }
     }, 1000);
     // The probe's clock starts once world/New has finished (Civ13 takes about a minute to load);
     // hard-stop well after that in case the world hangs.
-    let hardStopped = false;
-    const hard = setTimeout(() => { hardStopped = true; child.kill('SIGKILL'); }, (minutes + 10) * 60000);
-    const onAbort = () => { aborted = true; child.kill(); setTimeout(() => child.kill('SIGKILL'), 10000).unref(); };
+    const hard = setTimeout(() => { hardStopped = true; tryKill('SIGKILL'); }, (minutes + 10) * 60000);
+    const onAbort = () => { aborted = true; tryKill(); abortTimer = setTimeout(() => tryKill('SIGKILL'), 10000); abortTimer.unref(); };
     signal?.addEventListener('abort', onAbort, { once: true });
     if (signal?.aborted) onAbort();
-    const code = await new Promise(resolve => { child.on('close', resolve); child.on('error', () => resolve(-1)); });
-    clearInterval(tail); clearTimeout(hard); signal?.removeEventListener('abort', onAbort);
+    let code;
+    try {
+      code = await new Promise(resolve => { child.on('close', resolve); child.on('error', () => resolve(-1)); });
+    } finally {
+      clearInterval(tail); clearTimeout(hard);
+      if (finishTimer) clearTimeout(finishTimer);
+      if (abortTimer) clearTimeout(abortTimer);
+      signal?.removeEventListener('abort', onAbort);
+    }
     const log = await readFile(path.join(dir, 'devtools_world.log'), 'utf8').catch(() => '');
-    const state = JSON.parse(await readFile(path.join(dir, 'devtools_playtest.json'), 'utf8').catch(() => 'null'));
+    let state = null;
+    try { state = JSON.parse(await readFile(path.join(dir, 'devtools_playtest.json'), 'utf8').catch(() => 'null')); } catch { state = null; }
     const profile = profileProcs ? summarizeProfile(await readFile(path.join(dir, 'devtools_profile.json'), 'utf8').catch(() => 'null')) : null;
     const all = out + '\n' + log;
     const opened = /World opened on network port (\d+)/.exec(all);
