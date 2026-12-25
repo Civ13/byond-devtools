@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { readFile, mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { readFile, mkdtemp, writeFile, rm, realpath } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { renderIngame, colorMatrix, composeMatrix } from '../src/ingame-render.js';
@@ -208,7 +208,7 @@ test('probeSource preserves literal $ sequences and already-absolute POSIX/Windo
     ].join('\n'));
     await writeFile(path.join(dir, 'selected.dmm'), '// map\n');
     const src = await probeSource({ root: dir, dme: 'game.dme', map: 'selected.dmm', probe: 'none' });
-    const normDir = dir.split(path.sep).join('/');
+    const normDir = (await realpath(dir)).split(path.sep).join('/');
     assert.ok(src.text.includes(`#define FILE_DIR "${normDir}"`), src.text);
     assert.ok(src.text.includes(`#include "${normDir}/selected.dmm"`), src.text);
     assert.ok(src.text.includes(`#include "${normDir}/code/main.dm"`), src.text);
