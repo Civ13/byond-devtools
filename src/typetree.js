@@ -111,7 +111,7 @@ export const BUILTIN_DEFINES = Object.freeze({ TRUE: 1, FALSE: 0, NORTH: 1, SOUT
 export function collectDefines(files) {
   const defines = new Map(Object.entries(BUILTIN_DEFINES).map(([k, v]) => [k, String(v)]));
   for (const text of files) for (const line of text.split(/\r?\n/)) {
-    const m = /^\s*#define\s+([A-Za-z_][A-Za-z0-9_]*)\s+(.+?)\s*(?:\/\/.*)?$/.exec(line);
+    const m = /^\s*#define\s+([A-Za-z_][A-Za-z0-9_]*)\s+(.+?)\s*$/.exec(stripComment(line));
     if (!m) continue;
     const [, name, body] = m, prior = defines.get(name);
     defines.set(name, prior === undefined || prior === body ? body : null);

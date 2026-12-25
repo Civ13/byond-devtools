@@ -113,3 +113,10 @@ test('an edited map loads in DreamDaemon exactly as the parser reads it (set BYO
   assert.ok(cmp.agree, JSON.stringify(cmp.differences)); assert.ok(cmp.checkedOverrides > 5);
   assert.equal(map.world.maxX, edited.world.maxX);
 });
+
+test('planEdit keeps semicolons inside single-quoted overrides when formatting', () => {
+  const text = '"a" = (/turf/floor,/area/a)\n(1,1,1) = {"\na\n"}\n';
+  const r = planEdit(text, { edits: [{ x: 1, y: 1, z: 1, expect: ['/turf/floor', '/area/a'], set: ["/obj/s{icon = 'a;b.dmi'; name = \"ok\"}", '/turf/floor', '/area/a'] }] });
+  const parsed = parseDmm(r.text);
+  assert.equal(parsed.inspectCell(1, 1, 1).atoms[0].overridesRaw, "{icon = 'a;b.dmi'; name = \"ok\"}");
+});

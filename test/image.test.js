@@ -48,3 +48,14 @@ test('atom filters keep, dim or hide by kind and type subtree', () => {
   assert.equal(atomFilter({ types: ['/turf'] })('/obj/tree', 'obj'), 'hide');
   assert.equal(atomFilter(null)('/obj/x', 'obj'), 'show');
 });
+
+test('textChunks skips malformed uncompressed iTXt chunks without slicing from offset 0', async () => {
+  const { textChunks } = await import('../src/png.js');
+  const out = textChunks([
+    { type: 'iTXt', data: Buffer.from('key\0\0', 'latin1') },
+    { type: 'iTXt', data: Buffer.from('key\0\0\0onlyone', 'latin1') },
+    { type: 'iTXt', data: Buffer.from('ok\0\0\0en\0\0hello', 'utf8') },
+  ]);
+  assert.equal(out.has('key'), false);
+  assert.equal(out.get('ok'), 'hello');
+});

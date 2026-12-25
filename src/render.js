@@ -142,7 +142,7 @@ export function renderRegion(map, { x1, y1, x2, y2, z, iconSize = 32, appearance
     const oy = baseY + iconSize - dmi.height - (Number(ap.pixel_y) || 0) - (Number(ap.pixel_z) || 0); // icons anchor bottom-left
     if (!s.inView && (ox >= width || oy >= height || ox + dmi.width <= 0 || oy + dmi.height <= 0)) continue;
     const state = dmi.findState(String(ap.icon_state ?? ''));
-    if (!state) { bump('missing-state', `${file}:${ap.icon_state}`); continue; } // BYOND draws nothing for a missing state
+    if (!state) { if (s.inView) bump('missing-state', `${file}:${ap.icon_state}`); continue; } // BYOND draws nothing for a missing state
     let pixels = dmi.frame(state, typeof ap.dir === 'number' ? ap.dir : 2, timeDs == null ? 1 : frameAt(state, timeDs), { display: true });
     if (s.mask) {
       // An overlay cut to a mask, as icon.Blend(mask, ICON_MULTIPLY) does in game.
@@ -158,7 +158,7 @@ export function renderRegion(map, { x1, y1, x2, y2, z, iconSize = 32, appearance
       }
     }
     const tint = parseColor(ap.color);
-    if (tint === undefined) bump('approximate-var', `${s.path}.color`);
+    if (tint === undefined && s.inView) bump('approximate-var', `${s.path}.color`);
     let alpha = typeof ap.alpha === 'number' ? Math.max(0, Math.min(255, Math.trunc(ap.alpha))) : 255; // builtin alpha stores an integer
     if (s.dim) alpha = Math.round(alpha * 0.25);
     blit(rgba, width, height, pixels, dmi.width, dmi.height, ox, oy, tint || null, alpha);
