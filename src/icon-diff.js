@@ -35,7 +35,14 @@ function stack(images, gap = 6) {
  * image has at most maxRows rows (changed, then added, then removed states).
  */
 export function diffIcons(before, after, { threshold = 0, maxRows = 40 } = {}) {
-  const byKey = icon => new Map((icon?.states ?? []).map(s => [stateKey(s), s]));
+  const byKey = icon => {
+    const map = new Map();
+    for (const s of icon?.states ?? []) {
+      const k = stateKey(s);
+      if (!map.has(k)) map.set(k, s);
+    }
+    return map;
+  };
   const a = byKey(before), b = byKey(after);
   const keys = [...new Set([...a.keys(), ...b.keys()])];
   const states = [], rows = [];

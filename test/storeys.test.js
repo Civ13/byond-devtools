@@ -410,6 +410,7 @@ test('stepMapFile lifts and folds back in one atomic write each, checking each p
     assert.equal(resized.applied, false);
     assert.equal(await readFile(path.join(dir, 'm.dmm'), 'utf8'), folded);
     await assert.rejects(stepMapFile({ root: dir, map: 'm.dmm', steps: [{ resize: plan.resize }, { edit: { base: 'f'.repeat(64), ...plan.patch } }], apply: true }), /patch was made for/);
+    await assert.rejects(stepMapFile({ root: dir, map: 'm.dmm', steps: [{ resize: { ...plan.resize, base: '0'.repeat(64) } }], apply: true }), /resize was made for/);
     const lift = await stepMapFile({ root: dir, map: 'm.dmm', steps: [{ resize: plan.resize }, { edit: { base: resized.newSha256, ...plan.patch } }], apply: true });
     assert.deepEqual(lift.steps.map(st => st.kind), ['resize', 'edit']);
     const lifted = await readFile(path.join(dir, 'm.dmm'), 'utf8');

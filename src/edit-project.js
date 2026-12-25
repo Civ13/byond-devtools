@@ -93,6 +93,7 @@ export async function stepMapFile({ root, map, steps, apply = false }) {
       plan = planEdit(text, step.edit);
     } else if (step?.resize) {
       kind = 'resize';
+      if (step.resize.base !== undefined && step.resize.base !== sha) throw new EditError(`Step ${i}: the resize was made for ${step.resize.base}, the map is ${sha} at this step`);
       plan = planResize(text, step.resize);
     } else throw new EditError(`Step ${i} is neither an edit nor a resize`);
     const { text: next, inverse: _inverse, ...rest } = plan;

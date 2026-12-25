@@ -39,7 +39,7 @@ export async function probeSource({ root, dme, map, profile = 'default', probe =
     if (block.test(text)) text = text.replace(block, include);
     else text = text.replace(/^[ \t]*#include\s+"[^"]*\.dmm"[ \t]*$/gim, '') + `\n${include}\n`;
   }
-  text = text.replace(/^([ \t]*#include\s+)"([^"]+)"/gm, (all, head, rel) => rel.startsWith('/') ? all : head + abs(rel));
+  text = text.replace(/^([ \t]*#include\s+)"([^"]+)"/gm, (all, head, rel) => /^(\/|[A-Za-z]:[\\/])/.test(rel) ? all : head + abs(rel));
   const rootDir = dmString(posix(file.projectRoot));
   text = /^#define\s+FILE_DIR\b.*$/m.test(text) ? text.replace(/^#define\s+FILE_DIR\b.*$/m, `#define FILE_DIR ${rootDir}`) : `#define FILE_DIR ${rootDir}\n${text}`;
   if (probe === 'none') return { text, dmeSha256: file.sha256, projectRoot: file.projectRoot };

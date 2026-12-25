@@ -97,3 +97,7 @@ test('absolute backslash file paths (dm.exe on Windows) become project-relative'
     assert.equal(windows.xml, project.xml);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+test('collectDefines keeps // inside quoted string literals', () => {
+  const defs = collectDefines(['#define SITE_URL "https://example.com/a" // trailing comment']);
+  assert.equal(defs.get('SITE_URL'), '"https://example.com/a"');
+});

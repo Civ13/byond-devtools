@@ -57,11 +57,12 @@ function formatAtom(canonical, style) {
   const brace = canonical.indexOf('{');
   if (brace < 0) return canonical;
   // Split the canonical body on top-level ';' (outside quotes), as mapmerge2 does.
-  const parts = []; let quote = false, escaped = false, part = '';
+  const parts = []; let quote = null, escaped = false, part = '';
   for (const c of canonical.slice(brace + 1, -1)) {
     if (escaped) { escaped = false; part += c; continue; }
     if (c === '\\') { escaped = true; part += c; continue; }
-    if (c === '"') quote = !quote;
+    if (quote) { if (c === quote) quote = null; }
+    else if (c === '"' || c === "'") quote = c;
     if (c === ';' && !quote) { parts.push(part); part = ''; continue; }
     part += c;
   }

@@ -85,7 +85,14 @@ export async function serve(api, input = process.stdin, output = process.stdout)
     if (!line.trim()) continue;
     let msg;
     try { msg = JSON.parse(line); } catch { output.write(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }) + '\n'); continue; }
-    const p = handleMessage(api, msg).then(r => { if (r) output.write(JSON.stringify(r) + '\n'); }).finally(() => pending.delete(p));
+    const p = handleMessage(api, msg)
+      .then(r => { if (r) output.write(JSON.stringify(r) + '\n'); })
+      .catch(e => {
+        if (msg && msg.id !== undefined) {
+          output.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: String(e?.message || e) } }) + '\n');
+        }
+      })
+      .finally(() => pending.delete(p));
     pending.add(p);
   }
   await Promise.all(pending);

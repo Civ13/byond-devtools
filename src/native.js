@@ -132,7 +132,8 @@ export async function recordInstanceVars({ root, dme, types, vars, binDir, timeo
 `);
     const env = { ...process.env, LD_LIBRARY_PATH: [binDir, process.env.LD_LIBRARY_PATH].filter(Boolean).join(path.delimiter) };
     const c = spawnSync(tool(binDir, 'DreamMaker'), ['-clean', 'probe.dme'], { cwd: dir, env, encoding: 'utf8', timeout: timeoutMs, killSignal: 'SIGKILL' });
-    if (!/ 0 errors/.test(c.stdout || '')) throw new Error(`fixture compile failed: ${c.stdout}${c.stderr}`);
+    const compiler = `${c.stdout || ''}${c.stderr || ''}${c.error ? String(c.error) : ''}`;
+    if (c.status !== 0 || !/ 0 errors/.test(compiler)) throw new Error(`fixture compile failed: ${compiler}`);
     spawnSync(tool(binDir, 'DreamDaemon'), ['probe.dmb', '-safe', '-invisible', '-quiet'], { cwd: dir, env, encoding: 'utf8', timeout: timeoutMs, killSignal: 'SIGKILL' });
     return JSON.parse(await readFile(path.join(dir, 'values.json'), 'utf8'));
   } finally { await rm(dir, { recursive: true, force: true }); }
@@ -170,7 +171,8 @@ export async function recordIconPixels({ files, binDir, timeoutMs = 300000 }) {
 `);
     const env = { ...process.env, LD_LIBRARY_PATH: [binDir, process.env.LD_LIBRARY_PATH].filter(Boolean).join(path.delimiter) };
     const c = spawnSync(tool(binDir, 'DreamMaker'), ['-clean', 'probe.dme'], { cwd: dir, env, encoding: 'utf8', timeout: timeoutMs, killSignal: 'SIGKILL' });
-    if (!/ 0 errors/.test(c.stdout || '')) throw new Error(`pixel probe compile failed: ${c.stdout}${c.stderr}`);
+    const compiler = `${c.stdout || ''}${c.stderr || ''}${c.error ? String(c.error) : ''}`;
+    if (c.status !== 0 || !/ 0 errors/.test(compiler)) throw new Error(`pixel probe compile failed: ${compiler}`);
     const r = spawnSync(tool(binDir, 'DreamDaemon'), ['probe.dmb', '-safe', '-invisible', '-quiet'], { cwd: dir, env, encoding: 'utf8', timeout: timeoutMs, killSignal: 'SIGKILL' });
     let text; try { text = await readFile(path.join(dir, 'pixels.json'), 'utf8'); } catch { throw new Error(`pixel probe produced no output: ${r.stdout}${r.stderr}`); }
     const dump = JSON.parse(text);
