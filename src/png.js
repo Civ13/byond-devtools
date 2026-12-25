@@ -41,8 +41,12 @@ export function textChunks(chunks, { maxText = 16 * 1024 * 1024 } = {}) {
     if (type === 'tEXt') text = data.toString('latin1', nul + 1);
     else if (type === 'zTXt') text = inflateSync(data.subarray(nul + 2), { maxOutputLength: maxText }).toString('utf8');
     else {
-      if (data[nul + 1] !== 0) continue; // compressed iTXt is not used by DMI
-      let p = data.indexOf(0, nul + 3); p = data.indexOf(0, p + 1); text = data.toString('utf8', p + 1);
+      if (nul + 2 >= data.length || data[nul + 1] !== 0) continue; // compressed iTXt is not used by DMI
+      let p = data.indexOf(0, nul + 3);
+      if (p < 0) continue;
+      p = data.indexOf(0, p + 1);
+      if (p < 0) continue;
+      text = data.toString('utf8', p + 1);
     }
     out.set(key, text);
   }
@@ -99,7 +103,7 @@ export function decodePng(bytes, { maxPixels = 64 * 1024 * 1024 } = {}) {
         else { r = cur[i]; g = cur[i + 1]; bl = cur[i + 2]; al = cur[i + 3]; }
       } else {
         const i = x * channels * 2, s = k => sample16(cur, i + 2 * k), to8 = v => v >> 8;
-        if (colorType === 0) { r = g = bl = to8(s(0)); if (trns && trns.readUInt16BE(0) === s(0)) al = 0; }
+        if (colorType === 0) { r = g = bl = to8(s(0)); if (trns && trns.length >= 2 && trns.readUInt16BE(0) === s(0)) al = 0; }
         else if (colorType === 4) { r = g = bl = to8(s(0)); al = to8(s(1)); }
         else if (colorType === 2) { r = to8(s(0)); g = to8(s(1)); bl = to8(s(2)); if (trns && trns.length >= 6 && trns.readUInt16BE(0) === s(0) && trns.readUInt16BE(2) === s(1) && trns.readUInt16BE(4) === s(2)) al = 0; }
         else { r = to8(s(0)); g = to8(s(1)); bl = to8(s(2)); al = to8(s(3)); }

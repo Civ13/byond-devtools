@@ -111,3 +111,16 @@ test('CLI render writes one PNG, refuses to overwrite, and reports diagnostics',
     assert.match(bad.stderr, /\.png/);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+test('overhanging outer-margin sprites do not emit missing-state or color diagnostics', () => {
+  const map = parseDmm('"a" = (/turf)\n"b" = (/obj/big,/turf)\n(1,1,1) = {"\nab\n"}\n');
+  const tallIcon = { width: 4, height: 4, findState: name => name === 'ok' ? {} : null, frame: () => new Uint8Array(4 * 4 * 4).fill(255) };
+  const appearance = a => {
+    if (a.path === '/turf') return { icon: null, unresolved: [] };
+    return { icon: { resource: 'big.dmi' }, icon_state: 'missing', color: 'red', pixel_x: -2, layer: 3, unresolved: [] };
+  };
+  const miss = renderRegion(map, { x1: 1, y1: 1, x2: 1, y2: 1, z: 1, iconSize: 2, anchorMargin: 1, appearance, icon: () => tallIcon });
+  assert.deepEqual(miss.diagnostics, []);
+  const tinted = renderRegion(map, { x1: 1, y1: 1, x2: 1, y2: 1, z: 1, iconSize: 2, anchorMargin: 1, appearance: a => a.path === '/turf' ? { icon: null, unresolved: [] } : { icon: { resource: 'big.dmi' }, icon_state: 'ok', color: 'red', pixel_x: -2, layer: 3, unresolved: [] }, icon: () => tallIcon });
+  assert.deepEqual(tinted.diagnostics, []);
+});

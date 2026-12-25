@@ -314,10 +314,17 @@ async function resizeCommand(uri, spec) {
     const fill = await vscode.window.showInputBox({ prompt: 'Stack for new tiles: one turf and one area', value: corner.join(','), ignoreFocusOut: true });
     if (fill === undefined) return { cancelled: true };
     const [maxX, maxY, maxZ] = size.split(/x/i).map(Number), [offsetX, offsetY] = offset.split(',').map(Number);
-    spec = { maxX, maxY, maxZ, offsetX, offsetY, fill: fill.trim() ? parseDmm(`"a" = (${fill})\n(1,1,1) = {"\na\n"}\n`).definitions[0].atoms.map(a => a.raw.trim()) : undefined };
+    spec = { maxX, maxY, maxZ, offsetX, offsetY, fillText: fill.trim() };
   }
   let plan;
-  try { plan = await resizeMapFile({ root, map, spec: { ...spec, confirm: undefined, base: file.sha } }); }
+  try {
+    if (spec.fillText !== undefined) {
+      const fillText = spec.fillText;
+      spec = { ...spec, fill: fillText ? parseDmm(`"a" = (${fillText})\n(1,1,1) = {"\na\n"}\n`).definitions[0].atoms.map(a => a.raw.trim()) : undefined };
+      delete spec.fillText;
+    }
+    plan = await resizeMapFile({ root, map, spec: { ...spec, confirm: undefined, base: file.sha } });
+  }
   catch (e) { vscode.window.showWarningMessage(`Resize refused: ${e.message}`); return { error: e.message }; }
   const text = `Resize ${path.basename(map)} from ${w.maxX}x${w.maxY}x${w.maxZ} to ${plan.after.maxX}x${plan.after.maxY}x${plan.after.maxZ}: ${plan.keptCells} tiles kept, ${plan.filledCells} filled, ${plan.croppedCells} cropped.`;
   const ok = spec.confirm ?? (await vscode.window.showWarningMessage(text, { modal: true }, 'Resize')) === 'Resize';

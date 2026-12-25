@@ -75,3 +75,11 @@ test('icon_diff (agent API) compares a .dmi with a git revision or another file'
     await assert.rejects(api.call('icon_diff', { dmi: '../x.dmi' }), /escapes|ENOENT|no such/i);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+test('diffIcons keeps the first duplicate state name to match native BYOND', () => {
+  const before = decodeDmi(dmi([{ name: 'dup', colour: red }, { name: 'dup', colour: blue }]));
+  const after = decodeDmi(dmi([{ name: 'dup', colour: red }]));
+  const d = diffIcons(before, after);
+  assert.equal(d.summary.same, 1);
+  assert.equal(d.summary.changed, 0);
+});

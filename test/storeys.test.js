@@ -410,6 +410,7 @@ test('stepMapFile lifts and folds back in one atomic write each, checking each p
     assert.equal(resized.applied, false);
     assert.equal(await readFile(path.join(dir, 'm.dmm'), 'utf8'), folded);
     await assert.rejects(stepMapFile({ root: dir, map: 'm.dmm', steps: [{ resize: plan.resize }, { edit: { base: 'f'.repeat(64), ...plan.patch } }], apply: true }), /patch was made for/);
+    await assert.rejects(stepMapFile({ root: dir, map: 'm.dmm', steps: [{ resize: { ...plan.resize, base: '0'.repeat(64) } }], apply: true }), /resize was made for/);
     const lift = await stepMapFile({ root: dir, map: 'm.dmm', steps: [{ resize: plan.resize }, { edit: { base: resized.newSha256, ...plan.patch } }], apply: true });
     assert.deepEqual(lift.steps.map(st => st.kind), ['resize', 'edit']);
     const lifted = await readFile(path.join(dir, 'm.dmm'), 'utf8');
@@ -418,4 +419,26 @@ test('stepMapFile lifts and folds back in one atomic write each, checking each p
     await stepMapFile({ root: dir, map: 'm.dmm', steps: [{ edit: back.patch }, { resize: back.resize }], apply: true });
     assert.deepEqual(cells(await readFile(path.join(dir, 'm.dmm'), 'utf8')), cells(folded));
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('planStoreys respects per-tile density overrides on upper-level turfs', () => {
+  const src = [
+    '"g" = (/turf/grass,/area/out)',
+    '"a" = (/turf/wall/wood{density = 0},/area/deck)',
+    '"b" = (/turf/floor/wood{density = 1},/area/deck)',
+    '(1,1,1) = {"',
+    'gg',
+    '"}',
+    '(1,1,2) = {"',
+    'ab',
+    '"}',
+    '',
+  ].join('\n');
+  const folded = fold(src);
+  const parsed = parseDmm(folded);
+  const c1 = parsed.inspectCell(1, 1, 1).atoms.map(a => a.raw);
+  const c2 = parsed.inspectCell(2, 1, 1).atoms.map(a => a.raw);
+  assert.ok(!c1.some(r => r.startsWith('/obj/structure/loft/wall')), `expected no wall for density = 0, got ${c1.join(', ')}`);
+  assert.ok(c1.some(r => r.startsWith('/obj/structure/loft/built{') || r.startsWith('/obj/structure/loft/built/roof_top')), `expected floor/rooftop for density = 0, got ${c1.join(', ')}`);
+  assert.ok(c2.some(r => r.startsWith('/obj/structure/loft/wall')), `expected loft wall for density = 1, got ${c2.join(', ')}`);
 });
