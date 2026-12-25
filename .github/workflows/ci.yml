@@ -131,6 +131,7 @@ jobs:
             sound
             UI
           sparse-checkout-cone-mode: true
+          submodules: true
           fetch-depth: 1
       - uses: actions/setup-node@v5
         with:
