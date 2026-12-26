@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
-import { parseCompilerOutput, parseRuntimeErrors, summarizeProfile } from '../src/devrun.js';
+import { parseCompilerOutput, parseRuntimeErrors, summarizeProfile, summarizeSendmapsProfile } from '../src/devrun.js';
 import { compileProject, playtest, freePort } from '../src/devrun-project.js';
 import { probeSource } from '../src/ingame.js';
 
@@ -61,14 +61,17 @@ test('runtime errors are grouped by message and location, with source lines and 
   const capped = parseRuntimeErrors(LOG, { limit: 1 });
   assert.equal(capped.unique.length, 1); assert.equal(capped.truncated, true);
 });
-test('profile summaries sort by total time', () => {
+test('profile summaries sort by total time and summarize sendmaps safely', () => {
   const p = summarizeProfile('[{"name":"/a","self":1,"total":1,"calls":2},{"name":"/b","self":0.5,"total":3,"calls":1}]', { top: 1 });
   assert.deepEqual(p, [{ proc: '/b', calls: 1, selfSeconds: 0.5, totalSeconds: 3, realSeconds: null, overtime: null }]);
   assert.equal(summarizeProfile('not json'), null);
+  assert.equal(summarizeSendmapsProfile('[]').entryCount, 0);
+  assert.equal(summarizeSendmapsProfile('not json'), null);
 });
-test('the playtest probe is appended with DEBUG, and freePort finds a port', async () => {
+test('the playtest probe is appended with DEBUG and sendmaps profiling, and freePort finds a port', async () => {
   const src = await probeSource({ root: 'fixtures/playtest', dme: 'playtest.dme', probe: 'playtest' });
   assert.match(src.text, /#define DEBUG/); assert.match(src.text, /devtools_minutes/);
+  assert.match(src.text, /"sendmaps"/); assert.match(src.text, /devtools_sendmaps_profile\.json/);
   assert.doesNotMatch((await probeSource({ root: 'fixtures/playtest', dme: 'playtest.dme', probe: 'none' })).text, /probe ----|DEBUG/);
   const port = await freePort(); assert.ok(port > 0 && port < 65536);
 });
@@ -91,6 +94,7 @@ test('live: a playtest boots on 127.0.0.1, stops at its time limit and reports r
   assert.deepEqual([r.runtime.unique[0].file, r.runtime.unique[0].line, r.runtime.unique[0].count], ['code/world.dm', 7, 3]);
   assert.equal(r.state.reason, 'time limit');
   assert.ok(r.profile.some(p => p.proc === '/obj/thing/proc/boom' && p.calls === 3));
+  assert.ok(r.sendmapsProfile && typeof r.sendmapsProfile.entryCount === 'number' && Array.isArray(r.sendmapsProfile.entries));
   const ac = new AbortController();
   const stopped = await playtest({ root: 'fixtures/playtest', dme: 'playtest.dme', binDir: bin, minutes: 5, signal: ac.signal, onReady: () => ac.abort() });
   assert.equal(stopped.status, 'stopped');

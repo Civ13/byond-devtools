@@ -27,8 +27,9 @@ import { decodePng, encodePng, encodeApng } from './png.js';
 import { recordIngame, PROFILES, validateDump, loadDumpIcons } from './ingame.js';
 import { renderIngame } from './ingame-render.js';
 import { parseBackground, withBackground, scaleImage, drawBoxes, frameSheet, sideBySide, compareImages, ImageInputError } from './image.js';
+import { analyzeProfile, diffProfiles, parseProfileRows, parseSendmapsRows, PROFILE_SORT_FIELDS } from './profile.js';
 import { createHash } from 'node:crypto';
-import { mkdir, writeFile, readFile, realpath } from 'node:fs/promises';
+import { mkdir, writeFile, readFile, realpath, stat } from 'node:fs/promises';
 import os from 'node:os'; import path from 'node:path';
 
 export class ToolInputError extends Error { constructor(message) { super(message); this.name = 'ToolInputError'; } }
@@ -80,6 +81,7 @@ export const TOOLS = Object.freeze([
   { name: 'map_generators', description: 'Spawners, loot drops and landmarks in a map and the types their vars name.', inputSchema: obj({ ...mapArg, z: int, profile: { enum: Object.keys(GENERATOR_PROFILES) }, roots: { type: 'array', items: { type: 'string' } }, limit: { type: 'integer', minimum: 0, maximum: 10000 } }, ['map']), annotations: { readOnlyHint: true } },
   { name: 'project_compile', description: 'Full DreamMaker build of the project (optionally with another map selected) in a temp folder; returns errors and warnings with project-relative file:line. Runs no game code.', inputSchema: obj({ map: { type: 'string', description: 'Optional map to select instead of the .dme\'s own' } }), annotations: { readOnlyHint: true } },
   { name: 'map_check', description: 'Run a spatial contract (require/forbid/area/reachable/unreachable/enclosed rules with actor assumptions).', inputSchema: obj({ ...mapArg, contract: { type: 'object' } }, ['map', 'contract']), annotations: { readOnlyHint: true } },
+  { name: 'profile_analyze', description: 'Analyze a BYOND world.Profile JSON dump (procs, optional diff against before_file, optional sendmaps profile). Read-only.', inputSchema: obj({ file: { type: 'string', description: 'Project-relative profile JSON path, or a path inside the server output folder' }, before_file: { type: 'string', description: 'Optional baseline profile JSON path for differential comparison' }, sendmaps_file: { type: 'string', description: 'Optional BYOND 516 sendmaps profile JSON path' }, top: { type: 'integer', minimum: 1, maximum: 1000 }, sort_by: { enum: PROFILE_SORT_FIELDS }, group_by_type: { type: 'boolean' } }, ['file']), annotations: { readOnlyHint: true } },
 ]);
 
 /** Check args against a tool's flat schema: required keys, no unknown keys, primitive types. */
@@ -160,6 +162,23 @@ export function createAgentApi({ root, dme, byond, tree, allowWrite = false, all
       bytes = await readFile(real);
     } else bytes = (await readProjectBytes(root, file)).data;
     try { const p = decodePng(bytes); return { width: p.width, height: p.height, rgba: p.rgba }; } catch (e) { throw new ToolInputError(`${file}: ${e.message}`); }
+  }
+  /** A UTF-8 text file from the project (contained) or from this server's output folder. */
+  async function readContainedText(file, maxBytes = 32 * 1024 * 1024) {
+    if (typeof file !== 'string' || !file) throw new ToolInputError('profile path must be a string');
+    if (path.isAbsolute(file)) {
+      const real = await realpath(file).catch(() => null), base = await realpath(outRoot).catch(() => outRoot);
+      const rel = real ? path.relative(base, real) : '..';
+      if (!real || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) {
+        throw new ToolInputError('Absolute profile paths must be files inside the server output folder');
+      }
+      const info = await stat(real);
+      if (!info.isFile() || info.size > maxBytes) throw new ToolInputError('Not a regular file or byte limit exceeded');
+      const bytes = await readFile(real);
+      if (bytes.byteLength > maxBytes) throw new ToolInputError('Byte limit exceeded');
+      return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), sha256: createHash('sha256').update(bytes).digest('hex') };
+    }
+    return readProjectFile(root, file, maxBytes);
   }
   const filterOf = a => (a.kinds || a.exclude_kinds || a.types || a.exclude_types || a.filter_mode)
     ? { kinds: a.kinds, excludeKinds: a.exclude_kinds, types: a.types, excludeTypes: a.exclude_types, mode: a.filter_mode ?? 'hide' } : null;
@@ -352,6 +371,41 @@ export function createAgentApi({ root, dme, byond, tree, allowWrite = false, all
       return { provenance: { dme, dmeSha256: r.dmeSha256, map: r.map, truthLayer: 'native-compiler' }, data: { ...r, diagnostics: r.diagnostics.slice(0, 500), diagnosticsTruncated: r.diagnostics.length > 500 } };
     },
     async map_check({ map, contract }) { const check = await contractCheck(contract), { input } = await readMap(map); return { provenance: provenance(map, input), data: check(input.text.replace(/^﻿/, '')) }; },
+    async profile_analyze(a) {
+      const top = a.top ?? 25, sortBy = a.sort_by ?? 'total', groupByType = !!a.group_by_type;
+      const mainInput = await readContainedText(a.file);
+      let rows, beforeRows = null, beforeSha256 = null, sendmapsRows = null, sendmapsSha256 = null;
+      try {
+        rows = parseProfileRows(mainInput.text);
+        if (a.before_file) {
+          const b = await readContainedText(a.before_file);
+          beforeRows = parseProfileRows(b.text);
+          beforeSha256 = b.sha256;
+        }
+        if (a.sendmaps_file) {
+          const s = await readContainedText(a.sendmaps_file);
+          sendmapsRows = parseSendmapsRows(s.text);
+          sendmapsSha256 = s.sha256;
+        }
+      } catch (e) {
+        if (e instanceof ToolInputError) throw e;
+        throw new ToolInputError(e.message);
+      }
+      const analysis = analyzeProfile(rows, { top, sortBy, groupByType, sendmapsRows });
+      const diff = beforeRows ? diffProfiles(beforeRows, rows, { top }) : null;
+      return {
+        provenance: {
+          file: a.file,
+          sha256: mainInput.sha256,
+          beforeFile: a.before_file ?? null,
+          beforeSha256,
+          sendmapsFile: a.sendmaps_file ?? null,
+          sendmapsSha256,
+          truthLayer: 'byond-profile',
+        },
+        data: { ...analysis, diff },
+      };
+    },
   };
 
   return {

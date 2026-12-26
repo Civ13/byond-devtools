@@ -1,3 +1,5 @@
+import { analyzeSendmapsProfile, parseSendmapsRows } from './profile.js';
+
 /**
  * Native compile and playtest reports. Pure: compiler and world-log text in, structured
  * diagnostics out. Paths are made project-relative when they start with the project root
@@ -73,4 +75,15 @@ export function summarizeProfile(json, { top = 25 } = {}) {
   if (!Array.isArray(rows)) return null;
   return rows.filter(r => r && typeof r.name === 'string').sort((p, q) => (q.total ?? 0) - (p.total ?? 0)).slice(0, top)
     .map(r => ({ proc: r.name, calls: r.calls ?? null, selfSeconds: r.self ?? null, totalSeconds: r.total ?? null, realSeconds: r.real ?? null, overtime: r.over ?? null }));
+}
+
+/** Summary of world.Profile(PROFILE_REFRESH, "sendmaps", "json") output, handling [] gracefully. */
+export function summarizeSendmapsProfile(json, { top = 25 } = {}) {
+  if (json === null || json === undefined) return null;
+  try {
+    const rows = parseSendmapsRows(json);
+    return analyzeSendmapsProfile(rows, { top });
+  } catch {
+    return null;
+  }
 }

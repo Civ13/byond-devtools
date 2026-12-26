@@ -13,6 +13,7 @@ var/global/datum/devtools_playtest/devtools_playtest = new
 	profiling = !!text2num(world.params["devtools_profile"] || "0")
 	if(profiling)
 		world.Profile(PROFILE_START)
+		world.Profile(PROFILE_START, "sendmaps")
 	spawn(0)
 		loop()
 
@@ -30,6 +31,8 @@ var/global/datum/devtools_playtest/devtools_playtest = new
 	if(profiling)
 		fdel("devtools_profile.json")
 		text2file(world.Profile(PROFILE_REFRESH, null, "json"), "devtools_profile.json")
+		fdel("devtools_sendmaps_profile.json")
+		text2file(world.Profile(PROFILE_REFRESH, "sendmaps", "json"), "devtools_sendmaps_profile.json")
 
 /datum/devtools_playtest/proc/loop()
 	// Global datums are created before the world clock is set; start timing once it runs.
