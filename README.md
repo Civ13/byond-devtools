@@ -639,7 +639,7 @@ Or in a project's `.mcp.json`:
 - Tools: `map_summary`, `map_cell`, `map_find`, `map_render` (PNG image, at most 64x64 tiles),
   `map_lint`, `type_info`, `map_diff` (optionally rendered), `map_edit`, `prefab_extract`,
   `map_resize`, `prefab_place`, `map_generators`, `map_check`, `project_compile`, `icon_info`, `icon_render`,
-  `icon_diff`, `image_compare`, `ingame_render` and `dump_render`. Inputs are validated against each tool's schema; unknown
+  `icon_diff`, `image_compare`, `ingame_render`, `dump_render` and `profile_analyze`. Inputs are validated against each tool's schema; unknown
   arguments are refused. Failures come back as tool errors the model can read.
 - Every PNG tool takes `scale` (1-8, nearest neighbour), `background` (`#rrggbb[aa]` or
   `transparent`), `inline` (false leaves the image out of the reply) and `file` (true writes it to
@@ -705,13 +705,31 @@ node src/cli.js playtest --root /path/to/Civ13 --dme civ13.dme --byond BIN --min
   after the world finishes loading, on Ctrl+C, or when the world shuts down.
 - The playtest probe compiles with `DEBUG`, so runtime errors carry their source line. They come
   back grouped by message and location with counts, `src`, `usr` and the call stack.
-  `--profile-procs` adds BYOND's proc profiler (top procs by total time); a heartbeat records
-  CPU, map CPU and player count every 30 s.
+  `--profile-procs` adds BYOND's proc profiler (`world.Profile(PROFILE_START)`) and BYOND 516
+  `sendmaps` profiler (`world.Profile(PROFILE_START, "sendmaps")` -> `sendmapsProfile`); a heartbeat
+  records CPU, map CPU and player count every 30 s.
 - There is no step debugger: BYOND has no debugger protocol to attach to, so the integration
   is compiler diagnostics, runtime-error capture and the proc profiler.
 - The VS Code extension has **BYOND: Compile project** and **BYOND: Start local playtest**,
   which put compile errors and runtime errors in the Problems panel. The MCP server offers
   `project_compile`; it never starts a playtest.
+
+## Profile analysis
+
+`src/profile.js` (pure) and `src/profile-project.js` (bounded I/O) analyze BYOND
+`world.Profile(PROFILE_REFRESH, null, "json")` proc dumps and BYOND 516 `"sendmaps"` JSON dumps,
+compute per-proc self/total milliseconds, microseconds/call, callee share and overtime ratio,
+group by DM owner type (`--group`), diff before/after snapshots (`--before`), and render
+self-contained static HTML reports (`--html`, zero external network assets, strict HTML escaping,
+never overwriting without `--force`).
+
+```sh
+node src/cli.js profile --in after.json [--before before.json] [--sendmaps sendmaps.json] \
+  --sort total --group --top 25 --html report.html
+```
+
+- Works standalone without `--root`, or with `--root DIR` for project-contained paths.
+- Over MCP, `profile_analyze` (`readOnlyHint: true`) accepts `{ file, before_file?, sendmaps_file?, top?, sort_by?, group_by_type? }` with project or server output-folder containment.
 
 ## Native BYOND agreement
 

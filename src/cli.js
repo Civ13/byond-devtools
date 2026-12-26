@@ -23,8 +23,10 @@ import { planLevels, planStoreys, resolveStoreyProfile, STOREY_PROFILES } from '
 import { checkRoomSet, ROOM_PROFILE_NAMES } from './rooms.js';
 import { generateRoomSet, RoomGenError } from './room-gen.js';
 import { generateHousePlan } from './house-plan.js';
+import { PROFILE_SORT_FIELDS, renderProfileHtml } from './profile.js';
+import { loadProfileReport, writeProfileHtml } from './profile-project.js';
 import { writeFile, lstat, readFile } from 'node:fs/promises';
-const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon|render|ingame|edit|resize|diff|prefab-extract|prefab-place|generators|check|compile|playtest|icon-diff|storeys|levels|rooms|room-plan> --root DIR --map FILE [--dme FILE]
+const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon|render|ingame|edit|resize|diff|prefab-extract|prefab-place|generators|check|compile|playtest|icon-diff|storeys|levels|rooms|room-plan|profile> --root DIR --map FILE [--dme FILE]
   cell: --x N --y N --z N
   find: --type /path [--subtypes] [--limit N] [--offset N]
   project: --dme FILE (no --map needed)
@@ -89,13 +91,16 @@ const usage = `Usage: node src/cli.js <summary|cell|find|project|types|lint|icon
   playtest: --dme FILE --byond BIN [--map FILE] [--port N] [--minutes N] [--profile-procs] [--follow]
           RUNS THE GAME for you to join with Dream Seeker: temp folder, -safe, 127.0.0.1 only, no saves.
           Stops after --minutes (default 30) or Ctrl+C; reports runtime errors with source lines and the proc profile
-Apart from ingame and playtest, nothing runs DM code or touches a server. Only render/diff/prefab/generators/storeys/levels/room-plan --out, edit --apply, resize --apply, storeys/levels --apply and edit --inverse-out write files.`;
+  profile: --in FILE.json [--before BASE.json] [--sendmaps FILE.json] [--top N] [--sort total|self|calls|us_per_call|overtime] [--group] [--html OUT.html] [--force] [--root DIR]
+          analyzes BYOND world.Profile proc and sendmaps JSON dumps, computes regressions/improvements against --before,
+          groups by owner type (--group), and optionally writes a self-contained HTML report (--html; never overwrites without --force)
+Apart from ingame and playtest, nothing runs DM code or touches a server. Only render/diff/prefab/generators/storeys/levels/room-plan --out, profile --html, edit --apply, resize --apply, storeys/levels --apply and edit --inverse-out write files.`;
 function options(args) {
-  const opts = Object.create(null), allowed = new Set(['root','map','dme','x','y','z','type','subtypes','limit','offset','byond','tree','dmi','out','x1','y1','x2','y2','grid','areas','show-invisible','icon-size','force','patch','apply','inverse-out','profile','time-of-day','save-dump','dump','before','git-ref','pad','layers','prefab','mode','roots','contract','port','minutes','profile-procs','follow','after','threshold','interval-ms','max-x','max-y','max-z','offset-x','offset-y','offset-z','fill','base','data','joins','heights','heights-file','surface','levels','below','profile-file','set','brief','house-plan']);
+  const opts = Object.create(null), allowed = new Set(['root','map','dme','x','y','z','type','subtypes','limit','offset','byond','tree','dmi','out','x1','y1','x2','y2','grid','areas','show-invisible','icon-size','force','patch','apply','inverse-out','profile','time-of-day','save-dump','dump','before','git-ref','pad','layers','prefab','mode','roots','contract','port','minutes','profile-procs','follow','after','threshold','interval-ms','max-x','max-y','max-z','offset-x','offset-y','offset-z','fill','base','data','joins','heights','heights-file','surface','levels','below','profile-file','set','brief','house-plan','in','sendmaps','top','sort','group','html']);
   for (let i=0;i<args.length;i++) {
     const flag=args[i]; if (!flag.startsWith('--') || !allowed.has(flag.slice(2))) throw new Error(`Unknown option ${flag}`);
     const key=flag.slice(2); if (key in opts) throw new Error(`Duplicate option --${key}`);
-    if(['subtypes','areas','show-invisible','force','apply','profile-procs','follow'].includes(key)) opts[key]=true;
+    if(['subtypes','areas','show-invisible','force','apply','profile-procs','follow','group'].includes(key)) opts[key]=true;
     else { if(i+1>=args.length || args[i+1].startsWith('--')) throw new Error(`Missing value for ${flag}`); opts[key]=args[++i]; }
   }
   return opts;
@@ -118,7 +123,7 @@ async function contractChecker(opts, dme) {
 try {
   const [command,...args]=process.argv.slice(2);
   if(!command || command==='--help') { console.log(usage); process.exit(0); }
-  if(!['summary','cell','find','project','types','lint','icon','render','ingame','edit','diff','prefab-extract','prefab-place','generators','check','compile','playtest','icon-diff','resize','storeys','levels','rooms','room-plan'].includes(command)) throw new Error('Unknown command');
+  if(!['summary','cell','find','project','types','lint','icon','render','ingame','edit','diff','prefab-extract','prefab-place','generators','check','compile','playtest','icon-diff','resize','storeys','levels','rooms','room-plan','profile'].includes(command)) throw new Error('Unknown command');
   const opts=options(args);
   if(command==='rooms') {
     if(!opts.set) throw new Error('--set is required');
@@ -158,6 +163,20 @@ try {
     }
     console.log(boundedJson({schemaVersion:1,data:{...d.summary,out,states:d.states.filter(x=>x.change!=='same')}}));
     process.exit(d.summary.added+d.summary.removed+d.summary.changed ? 3 : 0);
+  }
+  if(command==='profile') {
+    if(!opts.in) throw new Error('--in is required');
+    const top=integer(opts.top,'top',25);
+    if(top<1 || top>200000) throw new Error('Invalid --top');
+    const sortBy=opts.sort??'total';
+    if(!PROFILE_SORT_FIELDS.includes(sortBy)) throw new Error(`--sort must be one of ${PROFILE_SORT_FIELDS.join(', ')}`);
+    const report=await loadProfileReport({file:opts.in,beforeFile:opts.before??null,sendmapsFile:opts.sendmaps??null,root:opts.root??null,top,sortBy,groupByType:!!opts.group});
+    if(opts.html) {
+      const html=renderProfileHtml(report,{title:`BYOND Profile: ${opts.in}`});
+      await writeProfileHtml(opts.html,html,{force:!!opts.force});
+    }
+    console.log(boundedJson({schemaVersion:1,provenance:{...report.provenance,root:opts.root??null,truthLayer:'byond-profile'},data:{...report.analysis,diff:report.diff,html:opts.html??null}}));
+    process.exit(0);
   }
   if(!opts.root) throw new Error('--root is required');
   const dme=opts.dme ? await readProjectFile(opts.root,opts.dme,16*1024*1024) : null;
